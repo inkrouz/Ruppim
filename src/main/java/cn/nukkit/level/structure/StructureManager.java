@@ -211,6 +211,10 @@ public final class StructureManager {
                     if (plan == null) {
                         plan = random.nextDouble() < set.frequency
                                 ? this.createPlan(data, set, key, startX, startZ, random) : NO_PLAN;
+                        if (plan == null) {
+                            // the biome of the start chunk is not known yet, try again later
+                            return false;
+                        }
                         this.plans.put(key, plan);
                     }
                     if (plan.isPresent() && plan.get().touches(cx, cz)) {
@@ -302,7 +306,7 @@ public final class StructureManager {
             biomeId = biome.getId();
         } else {
             this.level.populateChunk(startChunkX, startChunkZ);
-            return NO_PLAN;
+            return null;
         }
         String biome = StructureBiomes.javaName(biomeId);
 
@@ -502,6 +506,14 @@ public final class StructureManager {
         if (pos == null) {
             return;
         }
+        String table = (String) loot[3];
+        if (table.startsWith("bed:")) {
+            if (chunk.getTile(pos.getFloorX() & 15, pos.getFloorY(), pos.getFloorZ() & 15) == null) {
+                BlockEntity.createBlockEntity(BlockEntity.BED, chunk, BlockEntity.getDefaultCompound(pos, BlockEntity.BED)
+                        .putByte("color", Integer.parseInt(table.substring(4))));
+            }
+            return;
+        }
         int id = chunk.getBlockId(pos.getFloorX() & 15, pos.getFloorY(), pos.getFloorZ() & 15, 0);
         String type = switch (id) {
             case BlockID.CHEST, BlockID.TRAPPED_CHEST -> BlockEntity.CHEST;
@@ -515,7 +527,7 @@ public final class StructureManager {
         CompoundTag nbt = BlockEntity.getDefaultCompound(pos, type);
         if (BlockEntity.createBlockEntity(type, chunk, nbt) instanceof InventoryHolder holder) {
             long seed = this.level.getSeed() ^ Level.blockHash(pos.getFloorX(), pos.getFloorY(), pos.getFloorZ(), this.level.getDimensionData());
-            StructureLoot.fill(data, (String) loot[3], holder.getInventory(), new Random(seed));
+            StructureLoot.fill(data, table, holder.getInventory(), new Random(seed));
         }
     }
 

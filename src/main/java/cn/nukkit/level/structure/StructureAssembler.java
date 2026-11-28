@@ -58,6 +58,10 @@ final class StructureAssembler {
             return x >= x1 && x <= x2 && y >= y1 && y <= y2 && z >= z1 && z <= z2;
         }
 
+        boolean containsHorizontally(Box o) {
+            return o.x1 >= x1 && o.x2 <= x2 && o.z1 >= z1 && o.z2 <= z2;
+        }
+
         boolean contains(Box o) {
             return contains(o.x1, o.y1, o.z1) && contains(o.x2, o.y2, o.z2);
         }
@@ -240,7 +244,8 @@ final class StructureAssembler {
                                     || Math.max(Math.abs(box.z1 - startZ), Math.abs(box.z2 - startZ)) > maxDistance) {
                                 continue;
                             }
-                            if (inside && !parentBox.contains(box)) {
+                            // villages and outposts: houses inside a square may be taller than the square piece
+                            if (inside && !(structure.surface ? parentBox.containsHorizontally(box) : parentBox.contains(box))) {
                                 continue;
                             }
                             boolean collides = false;

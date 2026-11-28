@@ -117,6 +117,8 @@ def state_id(name, props):
 def strip(s):
     return s[10:] if s.startswith('minecraft:') else s
 
+COLORS = ['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan',
+          'purple', 'blue', 'brown', 'green', 'red', 'black']
 templates = {}
 for path in sorted(glob.glob(src + '/**/*.nbt', recursive=True)):
     name = os.path.relpath(path, src)[:-4].replace(os.sep, '/')
@@ -141,6 +143,9 @@ for path in sorted(glob.glob(src + '/**/*.nbt', recursive=True)):
             blocks += [x, y, z, state_id('minecraft:air', {})]
             continue
         if 'LootTable' in nbt: loot.append([x, y, z, strip(nbt['LootTable'])])
+        if bname.endswith('_bed') and bname.split(':')[1][:-4] in COLORS:
+            # Bedrock stores the bed colour in the block entity
+            loot.append([x, y, z, 'bed:%d' % COLORS.index(bname.split(':')[1][:-4])])
         blocks += [x, y, z, state_id(bname, props)]
     entities = [[e['blockPos'], e['nbt']['id']] for e in d['entities'] if 'id' in e['nbt']]
     templates[name] = {'s': d['size'], 'b': blocks, 'j': jigsaws, 'l': loot, 'e': entities}
