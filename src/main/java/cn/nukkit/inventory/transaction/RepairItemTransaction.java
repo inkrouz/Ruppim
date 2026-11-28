@@ -69,7 +69,21 @@ public class RepairItemTransaction extends InventoryTransaction {
                 && this.inputItem.equals(anvilInventory.getInputSlot(), true, true)
                 && (!this.hasMaterial() || this.materialItem.equals(anvilInventory.getMaterialSlot(), true, true))
                 && this.inputItem.getCount() == this.outputItem.getCount()
-                && this.checkRecipeValid();
+                && (this.matchCustomRecipe(anvilInventory) || this.checkRecipeValid());
+    }
+
+    /** Ruppim: anvil recipe for custom enchantments, computed on the server. */
+    private boolean matchCustomRecipe(AnvilInventory anvil) {
+        Item custom = anvil.getCustomResult();
+        if (custom == null || !this.hasMaterial() || !custom.equals(this.outputItem, true, true)) {
+            return false;
+        }
+        int customCost = anvil.getCustomCost();
+        if (!this.source.isCreative() && (customCost > 39 || this.source.getExperienceLevel() < customCost)) {
+            return false;
+        }
+        this.cost = customCost;
+        return true;
     }
 
     @Override

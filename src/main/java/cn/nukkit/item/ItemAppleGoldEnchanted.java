@@ -43,9 +43,10 @@ public class ItemAppleGoldEnchanted extends ItemFood {
         player.addEffect(Effect.get(EffectType.ABSORPTION)
                 .setAmplifier(3)
                 .setDuration(120 * 20));
-        player.addEffect(Effect.get(EffectType.REGENERATION).
-                setAmplifier(4).
-                setDuration(30 * 20));
+        // Java edition: Regeneration II for 20 seconds
+        player.addEffect(Effect.get(EffectType.REGENERATION)
+                .setAmplifier(1)
+                .setDuration(20 * 20));
         player.addEffect(Effect.get(EffectType.FIRE_RESISTANCE)
                 .setDuration(5 * 60 * 20));
         player.addEffect(Effect.get(EffectType.RESISTANCE)

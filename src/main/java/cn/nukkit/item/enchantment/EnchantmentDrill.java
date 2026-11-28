@@ -9,7 +9,7 @@ public class EnchantmentDrill extends Enchantment {
 
     public static final String IDENTIFIER = "ruppim:drill";
     public static final String DISPLAY_NAME = "Бур";
-    public static final String DESCRIPTION = "Копает область 3×3 блока";
+    public static final String DESCRIPTION = "Копает область 3×3 на 2 блока вглубь";
 
     public EnchantmentDrill() {
         super(IDENTIFIER, DISPLAY_NAME, EnchantmentRarity.RARE, EnchantmentType.DIGGER);

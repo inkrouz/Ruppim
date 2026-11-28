@@ -2638,39 +2638,48 @@ public class Level implements ChunkManager, Metadatable {
 
     private static final ThreadLocal<Boolean> DRILL_ACTIVE = ThreadLocal.withInitial(() -> false);
 
-    /** "Drill" enchantment: additionally mines the blocks around the target in a 3x3 plane facing the player. */
+    /** "Drill" enchantment: additionally mines a 3x3 area, 2 blocks deep (away from the player). */
     private Item useDrill(Vector3 center, BlockFace face, Item item, Player player) {
         DRILL_ACTIVE.set(true);
         try {
             int cx = center.getFloorX();
             int cy = center.getFloorY();
             int cz = center.getFloorZ();
-            for (int a = -1; a <= 1; a++) {
-                for (int b = -1; b <= 1; b++) {
-                    if (a == 0 && b == 0) {
-                        continue;
-                    }
-                    Vector3 pos = switch (face.getAxis()) {
-                        case Y -> new Vector3(cx + a, cy, cz + b);
-                        case X -> new Vector3(cx, cy + a, cz + b);
-                        default -> new Vector3(cx + a, cy + b, cz);
-                    };
-                    Block block = this.getBlock(pos);
-                    if (block.getId() == BlockID.AIR || block.getHardness() < 0 || block.canBeFlowedInto()) {
-                        continue;
-                    }
-                    int toolType = block.getToolType();
-                    if (!((item.isPickaxe() && toolType == cn.nukkit.item.ItemTool.TYPE_PICKAXE)
-                            || (item.isShovel() && toolType == cn.nukkit.item.ItemTool.TYPE_SHOVEL))) {
-                        continue;
-                    }
-                    player.lastBreak = -1;
-                    Item result = this.useBreakOn(pos, face, item, player, true);
-                    if (result != null) {
-                        item = result;
-                        if (item.isNull()) {
-                            break;
+            BlockFace inward = face.getOpposite();
+            for (int d = 0; d < 2; d++) {
+                int ox = inward.getXOffset() * d;
+                int oy = inward.getYOffset() * d;
+                int oz = inward.getZOffset() * d;
+                for (int a = -1; a <= 1; a++) {
+                    for (int b = -1; b <= 1; b++) {
+                        if (d == 0 && a == 0 && b == 0) {
+                            continue;
                         }
+                        Vector3 pos = switch (face.getAxis()) {
+                            case Y -> new Vector3(cx + a + ox, cy + oy, cz + b + oz);
+                            case X -> new Vector3(cx + ox, cy + a + oy, cz + b + oz);
+                            default -> new Vector3(cx + a + ox, cy + b + oy, cz + oz);
+                        };
+                        Block block = this.getBlock(pos);
+                        if (block.getId() == BlockID.AIR || block.getHardness() < 0 || block.canBeFlowedInto()) {
+                            continue;
+                        }
+                        int toolType = block.getToolType();
+                        if (!((item.isPickaxe() && toolType == cn.nukkit.item.ItemTool.TYPE_PICKAXE)
+                                || (item.isShovel() && toolType == cn.nukkit.item.ItemTool.TYPE_SHOVEL))) {
+                            continue;
+                        }
+                        player.lastBreak = -1;
+                        Item result = this.useBreakOn(pos, face, item, player, true);
+                        if (result != null) {
+                            item = result;
+                            if (item.isNull()) {
+                                break;
+                            }
+                        }
+                    }
+                    if (item.isNull()) {
+                        break;
                     }
                 }
                 if (item.isNull()) {

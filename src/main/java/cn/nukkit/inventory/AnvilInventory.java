@@ -20,8 +20,42 @@ public class AnvilInventory extends FakeBlockUIComponent {
 
     private int cost;
 
+    /** Result computed on the server for custom enchantments (null if the vanilla logic applies). */
+    private Item customResult;
+    private int customCost;
+
     public AnvilInventory(PlayerUIInventory playerUI, Position position) {
         super(playerUI, InventoryType.ANVIL, 1, position);
+    }
+
+    @Override
+    public void onSlotChange(int index, Item before, boolean send) {
+        super.onSlotChange(index, before, send);
+        if (index == TARGET || index == SACRIFICE) {
+            this.updateCustomResult();
+        }
+    }
+
+    private void updateCustomResult() {
+        CustomAnvilRecipe.Result result = CustomAnvilRecipe.compute(this.getInputSlot(), this.getMaterialSlot());
+        if (result != null) {
+            this.customResult = result.item();
+            this.customCost = result.cost();
+            this.cost = result.cost();
+            this.setItem(RESULT, result.item().clone(), true);
+        } else if (this.customResult != null) {
+            this.customResult = null;
+            this.customCost = 0;
+            this.clear(RESULT, true);
+        }
+    }
+
+    public Item getCustomResult() {
+        return this.customResult;
+    }
+
+    public int getCustomCost() {
+        return this.customCost;
     }
 
     @Override
@@ -29,6 +63,9 @@ public class AnvilInventory extends FakeBlockUIComponent {
         super.onClose(who);
         who.craftingType = Player.CRAFTING_SMALL;
         who.resetCraftingGridType();
+        this.customResult = null;
+        this.customCost = 0;
+        this.clear(RESULT, true);
 
         for (int i = 0; i < 2; ++i) {
             this.getHolder().getLevel().dropItem(this.getHolder().add(0.5, 0.5, 0.5), this.getItem(i));
