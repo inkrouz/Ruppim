@@ -112,6 +112,51 @@ public class WorldSettings extends OkaeriConfig {
     @Setter(value = AccessLevel.NONE)
     private Map<String, AntiXraySettings> antiXray = new HashMap<>();
 
+    @Setter(value = AccessLevel.NONE)
+    @CustomKey("world-border")
+    @Comment("Ограничение мира: квадрат с центром в 0 0. За границу выйти нельзя")
+    private WorldBorderSettings worldBorder = new WorldBorderSettings();
+
+    @Setter(value = AccessLevel.NONE)
+    @Comment("Ванильные структуры (деревни, крепости и т.д.)")
+    private StructureSettings structures = new StructureSettings();
+
+    @Getter
+    @Setter
+    public static class WorldBorderSettings extends OkaeriConfig {
+
+        @Comment("true - включить границу мира")
+        private boolean enable = false;
+
+        @CustomKey("size-x")
+        @Comment("Полная ширина мира по X (3000 = от -1500 до 1500)")
+        private int sizeX = 3000;
+
+        @CustomKey("size-z")
+        @Comment("Полная ширина мира по Z (3000 = от -1500 до 1500)")
+        private int sizeZ = 3000;
+
+        @Comment("Миры с границей (имена папок). Пустой список = все миры")
+        private List<String> worlds = new ArrayList<>();
+
+        @CustomKey("op-bypass")
+        @Comment("Разрешить операторам выходить за границу")
+        private boolean opBypass = false;
+
+        private String message = "§cВы достигли границы мира!";
+    }
+
+    @Getter
+    @Setter
+    public static class StructureSettings extends OkaeriConfig {
+
+        private boolean enable = true;
+
+        @CustomKey("protect-player-builds")
+        @Comment("Не ставить структуры в чанках, где есть сундуки/печи или постройки игроков")
+        private boolean protectPlayerBuilds = true;
+    }
+
     @Getter
     @Setter
     public static class ChunkSettings extends OkaeriConfig {

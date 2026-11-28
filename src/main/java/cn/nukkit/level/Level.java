@@ -1134,7 +1134,17 @@ public class Level implements ChunkManager, Metadatable {
     }
 
     @SuppressWarnings("unchecked")
+    private cn.nukkit.level.structure.StructureManager structureManager;
+
+    private void tickStructures() {
+        if (this.structureManager == null) {
+            this.structureManager = new cn.nukkit.level.structure.StructureManager(this);
+        }
+        this.structureManager.tick();
+    }
+
     public void doTick(int currentTick) {
+        this.tickStructures();
         updateBlockLight(lightQueue);
         this.checkTime();
 
@@ -1630,6 +1640,9 @@ public class Level implements ChunkManager, Metadatable {
         levelProvider.setGameRules(this.gameRules);
         this.saveChunks();
         levelProvider.saveLevelData();
+        if (this.structureManager != null) {
+            this.structureManager.save();
+        }
 
         return true;
     }
@@ -2503,6 +2516,10 @@ public class Level implements ChunkManager, Metadatable {
     }
 
     public Item useBreakOn(Vector3 vector, BlockFace face, Item item, Player player, boolean createParticles) {
+        if (player != null && !WorldBorder.containsBlock(this, vector.getFloorX(), vector.getFloorZ())
+                && !WorldBorder.isBypassing(player)) {
+            return null;
+        }
         if (player != null && player.getGamemode() > Player.ADVENTURE) {
             return null;
         }
@@ -2727,6 +2744,13 @@ public class Level implements ChunkManager, Metadatable {
 
     @SuppressWarnings("unchecked")
     public Item useItemOn(Vector3 vector, Item item, BlockFace face, float fx, float fy, float fz, Player player, boolean playSound) {
+        if (player != null && !WorldBorder.isBypassing(player)) {
+            Vector3 side = vector.getSide(face);
+            if (!WorldBorder.containsBlock(this, vector.getFloorX(), vector.getFloorZ())
+                    || !WorldBorder.containsBlock(this, side.getFloorX(), side.getFloorZ())) {
+                return null;
+            }
+        }
         Block target = this.getBlock(vector);
         Block block = target.getSide(face);
 

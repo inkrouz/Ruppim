@@ -2352,6 +2352,8 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
 
             this.entityBaseTick(tickDiff);
 
+            this.checkWorldBorder();
+
             if (this.server.getDifficulty() == Difficulty.PEACEFUL && this.level.getGameRules().getBoolean(GameRule.NATURAL_REGENERATION)) {
                 if (this.getHealth() < this.getMaxHealth() && this.age % 20 == 0) {
                     this.heal(1);
@@ -2941,6 +2943,8 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
             this.server.getLogger().debug("(BUG) Tried to call completeLoginSequence but player is already logged in");
             return;
         }
+
+        this.refreshDrillLore();
 
         PlayerLoginEvent ev;
         ev = new PlayerLoginEvent(this, "Plugin reason");
@@ -4684,6 +4688,18 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
             to = event.getTo();
         }
 
+        // Ruppim world border: no teleport of any kind may leave it
+        Level targetLevel = to.getLevel() != null ? to.getLevel() : this.level;
+        if (!WorldBorder.contains(targetLevel, to.x, to.z) && !(this.isOp() && this.server.getSettings().world().worldBorder().opBypass())) {
+            // portals and respawn must not leave the player stuck, so their destination is moved inside
+            if (cause == null || cause == TeleportCause.NETHER_PORTAL || cause == TeleportCause.END_PORTAL) {
+                to = this.getBorderSafeLocation(targetLevel, to);
+            } else {
+                this.sendTip(WorldBorder.message(targetLevel));
+                return false;
+            }
+        }
+
         // HACK: solve the client-side teleporting bug (inside into the block)
         if (super.teleport(to.getY() == to.getFloorY() ? to.add(0, 0.00001, 0) : to, null)) { // null to prevent fire of duplicate EntityTeleportEvent
             this.removeAllWindows();
@@ -4712,6 +4728,85 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
         }
 
         return false;
+    }
+
+    /** Removes the old long description from tools enchanted before the update. */
+    private void refreshDrillLore() {
+        if (this.inventory == null) {
+            return;
+        }
+        for (Map.Entry<Integer, Item> entry : new HashMap<>(this.inventory.getContents()).entrySet()) {
+            Item item = entry.getValue();
+            if (item.hasCustomEnchantment(cn.nukkit.item.enchantment.EnchantmentDrill.IDENTIFIER)) {
+                new cn.nukkit.item.enchantment.custom.CustomEnchantmentDisplayLore().apply(item,
+                        List.of(cn.nukkit.item.enchantment.Enchantment.get(cn.nukkit.item.enchantment.EnchantmentDrill.IDENTIFIER)));
+                this.inventory.setItem(entry.getKey(), item, false);
+            }
+        }
+    }
+
+    private Location lastInsideBorder;
+    private long lastBorderMessage;
+
+    private Location getBorderSafeLocation(Level level, Location wanted) {
+        double x = WorldBorder.clampX(level, wanted.x, 2);
+        double z = WorldBorder.clampZ(level, wanted.z, 2);
+        int blockX = (int) Math.floor(x);
+        int blockZ = (int) Math.floor(z);
+        double y = wanted.y;
+        if (level.getDimension() == Level.DIMENSION_OVERWORLD) {
+            level.loadChunk(blockX >> 4, blockZ >> 4);
+            y = level.getHighestBlockAt(blockX, blockZ) + 1;
+        }
+        return new Location(x, y, z, wanted.yaw, wanted.pitch, level);
+    }
+
+    /** Pushes the player (and what he rides) back inside the world border. */
+    protected void checkWorldBorder() {
+        if (!this.spawned || !this.isAlive() || this.level == null || !WorldBorder.isActive(this.level)
+                || WorldBorder.isBypassing(this)) {
+            return;
+        }
+        if (WorldBorder.contains(this.level, this.x, this.z)) {
+            // remember a point with some distance to the edge
+            if (Math.abs(WorldBorder.clampX(this.level, this.x, 1) - this.x) < 0.001
+                    && Math.abs(WorldBorder.clampZ(this.level, this.z, 1) - this.z) < 0.001) {
+                this.lastInsideBorder = this.getLocation();
+            }
+            return;
+        }
+
+        double outsideX = this.x;
+        double outsideZ = this.z;
+        Entity vehicle = this.riding;
+        if (vehicle != null) {
+            vehicle.dismountEntity(this);
+        }
+        this.setGliding(false);
+
+        Location back = this.lastInsideBorder;
+        if (back == null || back.getLevel() != this.level || !WorldBorder.contains(this.level, back.x, back.z)
+                || back.distanceSquared(this) > 256) {
+            back = this.getBorderSafeLocation(this.level, this.getLocation());
+        }
+        back = new Location(back.x, back.y, back.z, this.yaw, this.pitch, this.level);
+
+        if (vehicle != null && !vehicle.isClosed()) {
+            vehicle.setMotion(new Vector3());
+            vehicle.teleport(back, null);
+        }
+        this.teleport(back, null);
+
+        // knock back towards the centre
+        double dx = Math.abs(outsideX - WorldBorder.clampX(this.level, outsideX, 1)) > 0 ? -Math.signum(outsideX) : 0;
+        double dz = Math.abs(outsideZ - WorldBorder.clampZ(this.level, outsideZ, 1)) > 0 ? -Math.signum(outsideZ) : 0;
+        this.setMotion(new Vector3(dx * 0.7, 0.35, dz * 0.7));
+        this.resetFallDistance();
+
+        if (System.currentTimeMillis() - this.lastBorderMessage > 2000) {
+            this.lastBorderMessage = System.currentTimeMillis();
+            this.sendTip(WorldBorder.message(this.level));
+        }
     }
 
     protected void forceSendEmptyChunks() {

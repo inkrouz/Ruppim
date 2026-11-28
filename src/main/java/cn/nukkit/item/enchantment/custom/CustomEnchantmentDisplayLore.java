@@ -2,7 +2,6 @@ package cn.nukkit.item.enchantment.custom;
 
 import cn.nukkit.item.Item;
 import cn.nukkit.item.enchantment.Enchantment;
-import cn.nukkit.item.enchantment.EnchantmentDrill;
 import cn.nukkit.nbt.tag.CompoundTag;
 import cn.nukkit.nbt.tag.ListTag;
 import cn.nukkit.nbt.tag.StringTag;
@@ -10,7 +9,7 @@ import cn.nukkit.nbt.tag.StringTag;
 import java.util.List;
 
 /**
- * Shows custom enchantments as lore lines (name + description) and does not touch the item name.
+ * Shows custom enchantments as lore lines (name only) and does not touch the item name.
  * Lines added by this class start with an invisible marker, so other lore stays intact.
  */
 public final class CustomEnchantmentDisplayLore implements CustomEnchantmentDisplay {
@@ -34,9 +33,6 @@ public final class CustomEnchantmentDisplayLore implements CustomEnchantmentDisp
 
         for (Enchantment enchantment : customEnchantments) {
             lore.add(new StringTag("", MARK + "§r§7" + enchantment.getName()));
-            if (enchantment instanceof EnchantmentDrill drill) {
-                lore.add(new StringTag("", MARK + "§r§8" + drill.getDescription()));
-            }
         }
 
         if (lore.size() > 0) {

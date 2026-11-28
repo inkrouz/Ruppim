@@ -378,7 +378,10 @@ public class InventoryTransactionProcessor extends DataPacketProcessor<Inventory
 
         switch (transactionPacket.transactionType) {
             case InventoryTransactionPacket.TYPE_NORMAL:
-                InventoryTransaction transaction = new InventoryTransaction(player, actions);
+                InventoryTransaction transaction = cn.nukkit.inventory.transaction.DrillApplyTransaction.match(player, actions);
+                if (transaction == null) {
+                    transaction = new InventoryTransaction(player, actions);
+                }
 
                 if (!transaction.execute()) {
                     log.debug("Failed to execute inventory transaction from " + player.getName() + " with actions: " + Arrays.toString(transactionPacket.actions));

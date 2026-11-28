@@ -116,6 +116,9 @@ public class EntityEnderPearl extends EntityProjectile {
     }
 
     private void teleport() {
+        if (!cn.nukkit.level.WorldBorder.contains(this.level, this.x, this.z)) {
+            return;
+        }
         if (!this.level.equals(this.shootingEntity.getLevel())) {
             return;
         }
