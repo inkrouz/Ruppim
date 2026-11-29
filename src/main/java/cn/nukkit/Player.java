@@ -1122,9 +1122,11 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
 
         if (!loadQueue.isEmpty()) {
             int count = 0;
+            int attempts = 0;
             LongIterator iter = loadQueue.longIterator();
             while (iter.hasNext()) {
-                if (count >= server.getSettings().world().chunk().sendingPerTick()) {
+                // only chunks that are really sent use the per tick limit, waiting ones do not
+                if (count >= server.getSettings().world().chunk().sendingPerTick() || ++attempts > 96) {
                     break;
                 }
 
@@ -1132,21 +1134,16 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
                 int chunkX = Level.getHashX(index);
                 int chunkZ = Level.getHashZ(index);
 
-                ++count;
-
                 try {
                     this.usedChunks.put(index, false);
                     this.level.registerChunkLoader(this, chunkX, chunkZ, false);
 
                     if (!this.level.populateChunk(chunkX, chunkZ)) {
-                        if (this.spawned && this.teleportPosition == null) {
-                            continue;
-                        } else {
-                            break;
-                        }
+                        continue;
                     }
 
                     iter.remove();
+                    ++count;
                 } catch (Exception ex) {
                     server.getLogger().logException(ex);
                     return;

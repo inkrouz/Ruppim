@@ -2528,6 +2528,16 @@ public class Level implements ChunkManager, Metadatable {
             return null;
         }
         Block target = this.getBlock(vector);
+
+        if (player != null && item != null && item.isHoe()
+                && item.hasCustomEnchantment(cn.nukkit.item.enchantment.EnchantmentProtector.IDENTIFIER)
+                && cn.nukkit.item.enchantment.custom.HoeEnchantments.isUnripe(target)) {
+            player.sendTip("§eКультура ещё не выросла");
+            return null;
+        }
+        Block replant = player != null && item != null && item.isHoe()
+                && item.hasCustomEnchantment(cn.nukkit.item.enchantment.EnchantmentFarmer.IDENTIFIER)
+                ? cn.nukkit.item.enchantment.custom.HoeEnchantments.replanted(target) : null;
         Item[] drops;
         int dropExp = target.getDropExp(item);
 
@@ -2623,6 +2633,11 @@ public class Level implements ChunkManager, Metadatable {
         }
 
         target.onBreak(item, player);
+
+        if (replant != null) {
+            // planted for free, the harvest itself stays with the player
+            this.setBlock(target, replant, true, true);
+        }
 
         this.getVibrationManager().callVibrationEvent(new VibrationEvent(player, target.add(0.5, 0.5, 0.5), VanillaVibrationTypes.BLOCK_DESTROY));
 
@@ -4453,6 +4468,11 @@ public class Level implements ChunkManager, Metadatable {
 
     public boolean populateChunk(int x, int z, boolean force) {
         long index = Level.chunkHash(x, z);
+        // a finished chunk must be sendable even while the generation queue is full
+        BaseFullChunk ready = this.getChunk(x, z, false);
+        if (ready != null && ready.isPopulated()) {
+            return true;
+        }
         if (this.chunkPopulationQueue.containsKey(index) || this.chunkPopulationQueue.size() >= this.chunkPopulationQueueSize && !force) {
             return false;
         }
@@ -4486,6 +4506,24 @@ public class Level implements ChunkManager, Metadatable {
         }
 
         return true;
+    }
+
+    /** Frees the queue slots of a failed population task, so the chunk can be requested again. */
+    public void cancelPopulation(int x, int z) {
+        this.chunkPopulationQueue.remove(Level.chunkHash(x, z));
+        for (int xx = -1; xx <= 1; ++xx) {
+            for (int zz = -1; zz <= 1; ++zz) {
+                this.chunkPopulationLock.remove(Level.chunkHash(x + xx, z + zz));
+            }
+        }
+    }
+
+    public void cancelGeneration(int x, int z) {
+        this.chunkGenerationQueue.remove(Level.chunkHash(x, z));
+    }
+
+    public boolean isPopulationIdle() {
+        return this.chunkPopulationQueue.size() < 2;
     }
 
     public void generateChunk(int x, int z) {

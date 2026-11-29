@@ -64,7 +64,9 @@ public final class StructureManager {
         }
 
         boolean touches(int chunkX, int chunkZ) {
-            return x1 <= (chunkX << 4) + 15 && x2 >= chunkX << 4 && z1 <= (chunkZ << 4) + 15 && z2 >= chunkZ << 4;
+            int margin = this.structure.equals("ancient_city") ? CAVERN_MARGIN : 0;
+            return x1 - margin <= (chunkX << 4) + 15 && x2 + margin >= chunkX << 4
+                    && z1 - margin <= (chunkZ << 4) + 15 && z2 + margin >= chunkZ << 4;
         }
     }
 
@@ -167,7 +169,7 @@ public final class StructureManager {
     }
 
     private BaseFullChunk readyChunk(int x, int z) {
-        BaseFullChunk chunk = this.level.getChunk(x, z, false);
+        BaseFullChunk chunk = this.level.getChunkIfLoaded(x, z);
         return chunk != null && chunk.isGenerated() && chunk.isPopulated() ? chunk : null;
     }
 
@@ -181,7 +183,7 @@ public final class StructureManager {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 if (this.readyChunk(cx + dx, cz + dz) == null) {
-                    this.level.populateChunk(cx + dx, cz + dz);
+                    // wait: the players' chunk loading generates it
                     return false;
                 }
             }
@@ -197,6 +199,9 @@ public final class StructureManager {
                 case "villages", "ancient_cities", "trial_chambers", "nether_complexes", "pillager_outposts", "trail_ruins" -> 8;
                 default -> 3;
             };
+            if (entry.getKey().equals("ancient_cities")) {
+                reach = 9;
+            }
             for (int rx = Math.floorDiv(cx - reach, set.spacing); rx <= Math.floorDiv(cx + reach, set.spacing); rx++) {
                 for (int rz = Math.floorDiv(cz - reach, set.spacing); rz <= Math.floorDiv(cz + reach, set.spacing); rz++) {
                     Random random = new Random(this.level.getSeed() + rx * 341873128712L + rz * 132897987541L + set.salt);
@@ -237,9 +242,11 @@ public final class StructureManager {
                 if (this.state.heights.containsKey(key)) {
                     continue;
                 }
-                BaseFullChunk anchorChunk = this.readyChunk(anchor.x >> 4, anchor.z >> 4);
-                if (anchorChunk == null) {
-                    this.level.populateChunk(anchor.x >> 4, anchor.z >> 4);
+                BaseFullChunk anchorChunk = this.level.getChunk(anchor.x >> 4, anchor.z >> 4, false);
+                if (anchorChunk == null || !anchorChunk.isPopulated()) {
+                    if (this.level.isPopulationIdle()) {
+                        this.level.populateChunk(anchor.x >> 4, anchor.z >> 4);
+                    }
                     return false;
                 }
                 this.state.heights.put(key, this.surface(anchorChunk, anchor.x & 15, anchor.z & 15, plan.oceanFloor));
@@ -256,6 +263,9 @@ public final class StructureManager {
         int[] ground = null;
         boolean changed = false;
         for (Plan plan : found) {
+            if (plan.structure.equals("ancient_city")) {
+                changed |= this.carveCavern(data, chunk, plan);
+            }
             for (StructureAssembler.Piece piece : plan.pieces) {
                 if (!this.intersects(piece, cx, cz)) {
                     continue;
@@ -288,6 +298,45 @@ public final class StructureManager {
         return true;
     }
 
+    private static final int CAVERN_MARGIN = 12;
+
+    /**
+     * Vanilla ancient cities stand in a huge cave. The generator has no such cave, so it is dug here,
+     * before the pieces are placed: everything above the street level, around every piece.
+     */
+    private boolean carveCavern(VanillaStructureData data, BaseFullChunk chunk, Plan plan) {
+        int floor = this.startHeight(data.structures.get(plan.structure), new Random(0));
+        int minX = chunk.getX() << 4;
+        int minZ = chunk.getZ() << 4;
+        boolean changed = false;
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                int wx = minX + x;
+                int wz = minZ + z;
+                int ceiling = floor;
+                for (StructureAssembler.Piece piece : plan.pieces) {
+                    int dx = Math.max(0, Math.max(piece.x - wx, wx - (piece.x + piece.sizeX() - 1)));
+                    int dz = Math.max(0, Math.max(piece.z - wz, wz - (piece.z + piece.sizeZ() - 1)));
+                    double distance = Math.sqrt(dx * dx + dz * dz);
+                    if (distance <= CAVERN_MARGIN) {
+                        int top = Math.max(piece.y + piece.template.s[1] + 3, floor + 18);
+                        // the roof goes down towards the walls of the cave
+                        ceiling = Math.max(ceiling, top - (int) (distance * distance / 9));
+                    }
+                }
+                for (int y = floor + 1; y <= ceiling; y++) {
+                    int id = chunk.getBlockId(x, y, z, 0);
+                    if (id != BlockID.AIR && id != BlockID.BEDROCK) {
+                        chunk.setFullBlockId(x, y, z, 0, 0);
+                        chunk.setFullBlockId(x, y, z, 1, 0);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        return changed;
+    }
+
     private boolean intersects(StructureAssembler.Piece p, int cx, int cz) {
         return p.x <= (cx << 4) + 15 && p.x + p.sizeX() - 1 >= cx << 4
                 && p.z <= (cz << 4) + 15 && p.z + p.sizeZ() - 1 >= cz << 4;
@@ -297,7 +346,7 @@ public final class StructureManager {
                                       String key, int startChunkX, int startChunkZ, Random random) {
         int x = (startChunkX << 4) + 8;
         int z = (startChunkZ << 4) + 8;
-        BaseFullChunk saved = this.level.getChunk(startChunkX, startChunkZ, false);
+        BaseFullChunk saved = this.level.getChunkIfLoaded(startChunkX, startChunkZ);
         int biomeId = this.biomeAt(saved, x, z);
         if (biomeId < 0) {
             this.level.populateChunk(startChunkX, startChunkZ);

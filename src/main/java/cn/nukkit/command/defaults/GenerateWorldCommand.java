@@ -46,7 +46,11 @@ public class GenerateWorldCommand extends Command {
             return true;
         }
 
-        Server.getInstance().generateLevel(args[0], seed, Generator.getGenerator(args[1]));
+        if (Server.getInstance().generateLevel(args[0], seed, Generator.getGenerator(args[1]))) {
+            // prepare the spawn area right away, so the first teleport does not end in emptiness
+            cn.nukkit.level.SpawnPreparer.prepare(Server.getInstance().getLevelByName(args[0]), () -> {
+            });
+        }
 
         sender.sendMessage(new TranslationContainer("nukkit.command.generateworld.generating", args[0]));
         return true;

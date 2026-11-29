@@ -335,13 +335,22 @@ public class Server {
                 cn.nukkit.item.enchantment.EnchantmentMagnet.IDENTIFIER,
                 cn.nukkit.item.enchantment.EnchantmentAutoSmelt.IDENTIFIER,
                 cn.nukkit.item.enchantment.EnchantmentPoison.IDENTIFIER,
-                cn.nukkit.item.enchantment.EnchantmentTeleport.IDENTIFIER}) {
+                cn.nukkit.item.enchantment.EnchantmentTeleport.IDENTIFIER,
+                cn.nukkit.item.enchantment.EnchantmentProtector.IDENTIFIER,
+                cn.nukkit.item.enchantment.EnchantmentFarmer.IDENTIFIER}) {
             try {
                 cn.nukkit.item.Item book = cn.nukkit.item.Item.get(cn.nukkit.item.Item.ENCHANTED_BOOK);
                 book.addEnchantment(cn.nukkit.item.enchantment.Enchantment.get(customId));
                 Registries.CREATIVE_ITEM.register(book);
             } catch (Exception e) {
                 log.error("Failed to add the enchanted book {} to the creative inventory", customId, e);
+            }
+        }
+        for (int[] entry : cn.nukkit.inventory.CustomBooks.LEVELS) {
+            for (int i = 1; i < entry.length; i++) {
+                cn.nukkit.item.Item book = cn.nukkit.item.Item.get(cn.nukkit.item.Item.ENCHANTED_BOOK);
+                book.addEnchantment(cn.nukkit.item.enchantment.Enchantment.get(entry[0]).setLevel(entry[i], false));
+                Registries.CREATIVE_ITEM.register(book);
             }
         }
         EnumBiome.values();

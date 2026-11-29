@@ -59,7 +59,14 @@ public class WorldCommand extends Command {
 
         if (args.length == 1) {
             if (Server.getInstance().getLevelByName(args[0]) != null) {
-                ((Player) sender).teleport(Server.getInstance().getLevelByName(args[0]).getSafeSpawn(), PlayerTeleportEvent.TeleportCause.COMMAND);
+                Player player = (Player) sender;
+                Level target = Server.getInstance().getLevelByName(args[0]);
+                player.sendMessage("§7Загружаю мир...");
+                cn.nukkit.level.SpawnPreparer.prepare(target, () -> {
+                    if (player.isOnline() && target.getProvider() != null) {
+                        player.teleport(target.getSafeSpawn(), PlayerTeleportEvent.TeleportCause.COMMAND);
+                    }
+                });
             } else {
                 sender.sendMessage(new TranslationContainer("nukkit.command.world.unknownLevel"));
             }

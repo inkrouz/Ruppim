@@ -14,6 +14,8 @@ import cn.nukkit.scheduler.AsyncTask;
 public class PopulationTask extends AsyncTask {
 
     private final long seed;
+    private final int chunkX;
+    private final int chunkZ;
     private final Level level;
     private boolean state;
     private BaseFullChunk centerChunk;
@@ -25,6 +27,8 @@ public class PopulationTask extends AsyncTask {
         this.state = true;
         this.level = level;
         this.centerChunk = chunk;
+        this.chunkX = chunk.getX();
+        this.chunkZ = chunk.getZ();
         this.seed = level.getSeed();
 
         chunks[4] = chunk;
@@ -42,7 +46,13 @@ public class PopulationTask extends AsyncTask {
 
     @Override
     public void onRun() {
-        syncGen(0);
+        try {
+            syncGen(0);
+        } catch (Throwable e) {
+            // without this the task is lost and its queue slot stays busy forever
+            this.state = false;
+            Server.getInstance().getLogger().error("Chunk population failed at " + this.chunkX + ", " + this.chunkZ, e);
+        }
     }
 
     private void syncGen(int i) {
@@ -141,6 +151,7 @@ public class PopulationTask extends AsyncTask {
     public void onCompletion(Server server) {
         if (level != null) {
             if (!this.state) {
+                level.cancelPopulation(this.chunkX, this.chunkZ);
                 return;
             }
 

@@ -93,6 +93,8 @@ public class EnchantmentRegistry implements IRegistry<Identifier, Enchantment, E
         registerCustom(new cn.nukkit.item.enchantment.EnchantmentAutoSmelt(), false);
         registerCustom(new cn.nukkit.item.enchantment.EnchantmentPoison(), false);
         registerCustom(new cn.nukkit.item.enchantment.EnchantmentTeleport(), false);
+        registerCustom(new cn.nukkit.item.enchantment.EnchantmentProtector(), false);
+        registerCustom(new cn.nukkit.item.enchantment.EnchantmentFarmer(), false);
     }
 
     @Override

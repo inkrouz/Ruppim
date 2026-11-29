@@ -25,7 +25,7 @@ public class EnchantmentPoison extends Enchantment {
 
     @Override
     public boolean canEnchant(Item item) {
-        return item.isSword() || item.isAxe();
+        return item.isSword();
     }
 
     private static final int CHANCE_PERCENT = 10;
@@ -35,7 +35,8 @@ public class EnchantmentPoison extends Enchantment {
     /** 10% chance to put Wither V on the victim for 4 seconds, 7 seconds cooldown per attacker. */
     @Override
     public void doPostAttack(Entity attacker, Entity entity) {
-        if (!(attacker instanceof Player player) || !(entity instanceof EntityLiving) || !entity.isAlive()) {
+        if (!(attacker instanceof Player player) || !(entity instanceof EntityLiving) || !entity.isAlive()
+                || !player.getInventory().getItemInHand().isSword()) {
             return;
         }
         long now = System.currentTimeMillis();

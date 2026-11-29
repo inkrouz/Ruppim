@@ -1,7 +1,7 @@
 package cn.nukkit.inventory.transaction;
 
 import cn.nukkit.Player;
-import cn.nukkit.inventory.CustomAnvilRecipe;
+import cn.nukkit.inventory.CustomBooks;
 import cn.nukkit.inventory.PlayerCursorInventory;
 import cn.nukkit.inventory.PlayerInventory;
 import cn.nukkit.inventory.transaction.action.InventoryAction;
@@ -56,8 +56,8 @@ public class DrillApplyTransaction extends InventoryTransaction {
                 || !tool.isValid(player) || !book.isValid(player)) {
             return null;
         }
-        CustomAnvilRecipe.Result result = CustomAnvilRecipe.compute(toolItem, bookItem);
-        return result == null ? null : new DrillApplyTransaction(player, actions, tool, book, result.item());
+        Item result = CustomBooks.apply(toolItem, bookItem);
+        return result == null ? null : new DrillApplyTransaction(player, actions, tool, book, result);
     }
 
     @Override

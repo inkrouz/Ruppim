@@ -116,6 +116,7 @@ public abstract class DefaultPermissions {
         registerPermission(new Permission("nukkit.command.world", "Allows the user to switch world", Permission.DEFAULT_OP), commands);
         registerPermission(new Permission("nukkit.command.world.others", "Allows the user to switch world for other players", Permission.DEFAULT_OP), commands);
         registerPermission(new Permission("nukkit.command.generateworld", "Allows the user to generate new world", Permission.DEFAULT_OP), commands);
+        registerPermission(new Permission("nukkit.command.id", "Allows the user to look up item ids", Permission.DEFAULT_TRUE), commands);
         registerPermission(new Permission("nukkit.command.coords", "Allows the user to show coordinates", Permission.DEFAULT_TRUE), commands);
         registerPermission(new Permission("nukkit.command.nv", "Allows the user to use night vision", Permission.DEFAULT_TRUE), commands);
         registerPermission(new Permission("nukkit.command.locate", "Allows the user to locate structures", Permission.DEFAULT_OP), commands);

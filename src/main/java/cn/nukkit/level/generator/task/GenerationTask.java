@@ -26,6 +26,15 @@ public class GenerationTask extends AsyncTask {
 
     @Override
     public void onRun() {
+        try {
+            this.generate();
+        } catch (Throwable e) {
+            this.state = false;
+            Server.getInstance().getLogger().error("Chunk generation failed", e);
+        }
+    }
+
+    private void generate() {
         Generator generator = level.getGenerator();
         this.state = false;
         if (generator == null) {
@@ -68,6 +77,9 @@ public class GenerationTask extends AsyncTask {
     public void onCompletion(Server server) {
         if (level != null) {
             if (!this.state) {
+                if (this.chunk != null) {
+                    level.cancelGeneration(this.chunk.getX(), this.chunk.getZ());
+                }
                 return;
             }
 
