@@ -18,7 +18,7 @@ val core = project(":")
 dependencies {
     // the plugin is compiled against the Ruppim classes, the server provides them at run time
     compileOnly(core.sourceSets["main"].output)
-    compileOnly(core.sourceSets["main"].compileClasspath)
+    compileOnly(files(core.sourceSets["main"].compileClasspath))
 }
 
 tasks {
