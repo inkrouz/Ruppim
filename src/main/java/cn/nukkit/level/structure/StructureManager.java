@@ -357,6 +357,12 @@ public final class StructureManager {
     private String pickStructure(VanillaStructureData data, VanillaStructureData.StructureSet set,
                                  int biomeId, Random random) {
         String biome = StructureBiomes.javaName(biomeId);
+        // the generator has no deep dark biome: ancient cities appear deep under some land biomes instead
+        if (set.list.stream().anyMatch(e -> "ancient_city".equals(e[0]))) {
+            boolean land = this.level.getGenerator().getName().equals("normal")
+                    && !biome.equals("unknown") && !biome.contains("ocean") && !biome.contains("river");
+            return land && random.nextInt(100) < 35 ? "ancient_city" : null;
+        }
         List<Object[]> valid = new ArrayList<>();
         int total = 0;
         for (Object[] entry : set.list) {
