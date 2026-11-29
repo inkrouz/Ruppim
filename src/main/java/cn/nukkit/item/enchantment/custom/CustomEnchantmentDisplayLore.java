@@ -9,7 +9,7 @@ import cn.nukkit.nbt.tag.StringTag;
 import java.util.List;
 
 /**
- * Shows custom enchantments as lore lines (name only) and does not touch the item name.
+ * Shows custom enchantments as lore lines; enchanted books get the enchantment as their name.
  * Lines added by this class start with an invisible marker, so other lore stays intact.
  */
 public final class CustomEnchantmentDisplayLore implements CustomEnchantmentDisplay {
@@ -31,15 +31,22 @@ public final class CustomEnchantmentDisplayLore implements CustomEnchantmentDisp
             }
         }
 
+        // a book is called like its enchantment ("Бур"), its properties are written below the name
         boolean book = item.getId() == Item.ENCHANTED_BOOK;
+        boolean first = true;
         for (Enchantment enchantment : customEnchantments) {
-            lore.add(new StringTag("", MARK + "§r§7" + enchantment.getName()
-                    + (enchantment.getLevel() > 1 ? " " + (enchantment.getLevel() <= 10
-                    ? Enchantment.getLevelString(enchantment.getLevel()) : enchantment.getLevel()) : "")));
-            // the description is shown on books only, tools show just the name
+            if (book && first) {
+                display.putString("Name", "§r§b" + title(enchantment));
+            } else {
+                lore.add(new StringTag("", MARK + "§r§7" + title(enchantment)));
+            }
+            first = false;
+            // the properties are shown on books only, tools show just the name
             String description = book ? enchantment.getDescription() : null;
             if (description != null && !description.isBlank()) {
-                lore.add(new StringTag("", MARK + "§r§8" + description));
+                for (String line : wrap(description)) {
+                    lore.add(new StringTag("", MARK + "§r§7" + line));
+                }
             }
         }
 
@@ -55,5 +62,27 @@ public final class CustomEnchantmentDisplayLore implements CustomEnchantmentDisp
             tag.putCompound("display", display);
         }
         item.setNamedTag(tag);
+    }
+
+    private static String title(Enchantment enchantment) {
+        int level = enchantment.getLevel();
+        return enchantment.getName() + (level > 1
+                ? " " + (level <= 10 ? Enchantment.getLevelString(level) : level) : "");
+    }
+
+    private static List<String> wrap(String text) {
+        List<String> lines = new java.util.ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split(" ")) {
+            if (line.length() > 0 && line.length() + word.length() > 32) {
+                lines.add(line.toString());
+                line.setLength(0);
+            }
+            line.append(line.length() > 0 ? " " : "").append(word);
+        }
+        if (line.length() > 0) {
+            lines.add(line.toString());
+        }
+        return lines;
     }
 }
