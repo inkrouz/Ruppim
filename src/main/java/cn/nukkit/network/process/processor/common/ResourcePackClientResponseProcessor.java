@@ -56,10 +56,7 @@ public class ResourcePackClientResponseProcessor extends DataPacketProcessor<Res
 
             case ResourcePackClientResponsePacket.STATUS_HAVE_ALL_PACKS -> {
                 ResourcePackStackPacket stack = new ResourcePackStackPacket();
-                stack.mustAccept =
-                        server.getSettings().general().forceResources()
-                                && !server.getSettings().general()
-                                .forceResourcesAllowClientPacks();
+                stack.mustAccept = true; // Ruppim: server resource packs are always required
 
                 stack.resourcePackStack =
                         server.getResourcePackManager().getResourceStack();

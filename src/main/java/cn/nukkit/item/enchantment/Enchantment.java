@@ -69,6 +69,11 @@ public abstract class Enchantment implements Cloneable, EnchantmentID {
         return identifier;
     }
 
+    /** Short description, shown only on enchanted books (null = none). */
+    public String getDescription() {
+        return null;
+    }
+
     public String getName() {
         if (this.id != CUSTOM_ENCHANTMENT_ID) {
             return "%enchantment." + this.name;

@@ -2,41 +2,118 @@ package su.ruppim.enchants;
 
 import cn.nukkit.item.Item;
 import cn.nukkit.item.enchantment.Enchantment;
+import cn.nukkit.item.enchantment.EnchantmentType;
+import cn.nukkit.inventory.CustomBooks;
 import cn.nukkit.plugin.PluginBase;
 import cn.nukkit.registry.Registries;
 import su.ruppim.enchants.enchant.*;
 import su.ruppim.enchants.listener.BlockListener;
+import su.ruppim.enchants.listener.MoveListener;
 import su.ruppim.enchants.listener.ProjectileListener;
+import su.ruppim.enchants.util.ItemFilter;
+import su.ruppim.enchants.util.Settings;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * Ruppim custom enchantments, moved out of the core into a plugin.
+ * All Ruppim enchantments: the custom ones and the vanilla ones with raised levels.
+ * Everything is configured in plugins/RuppimEnchants/config.yml.
  */
 public class RuppimEnchants extends PluginBase {
 
+    private static final String[] VANILLA = {
+            "protection", "fire_protection", "blast_protection", "projectile_protection", "feather_falling",
+            "thorns", "respiration", "depth_strider", "sharpness", "smite", "bane_of_arthropods", "knockback",
+            "fire_aspect", "looting", "efficiency", "fortune", "unbreaking", "power", "punch", "flame"
+    };
+
+    private final Set<String> enabled = new HashSet<>();
+
+    public boolean isEnabled(String key) {
+        return this.enabled.contains(key);
+    }
+
+    public Settings custom(String key) {
+        return new Settings(getConfig(), "custom." + key);
+    }
+
     @Override
     public void onLoad() {
-        List<Enchantment> all = List.of(
-                new EnchantmentDrill(), new EnchantmentMagnet(), new EnchantmentAutoSmelt(),
-                new EnchantmentPoison(), new EnchantmentTeleport(), new EnchantmentProtector(),
-                new EnchantmentFarmer());
-        for (Enchantment enchantment : all) {
+        saveDefaultConfig();
+        this.registerVanilla();
+        this.registerCustom();
+    }
+
+    private void registerVanilla() {
+        for (String name : VANILLA) {
+            String section = "vanilla." + name;
+            if (!getConfig().exists(section)) {
+                continue;
+            }
+            Settings settings = new Settings(getConfig(), section);
+            if (!settings.bool("enabled", true)) {
+                continue;
+            }
             try {
-                Registries.ENCHANTMENT.registerCustom(enchantment, false);
-                Item book = Item.get(Item.ENCHANTED_BOOK);
-                book.addEnchantment(Enchantment.get(enchantment.getIdentifier().toString()));
-                Registries.CREATIVE_ITEM.register(book);
+                Enchantment base = Enchantment.get(name);
+                if (base == null) {
+                    getLogger().warning("Unknown vanilla enchantment: " + name);
+                    continue;
+                }
+                List<Integer> levels = settings.ints("book-levels");
+                if (levels.isEmpty()) {
+                    continue;
+                }
+                CustomBooks.register(base.getId(), levels.stream().mapToInt(Integer::intValue).toArray(),
+                        ItemFilter.parse(settings.list("items")));
+                for (int level : levels) {
+                    Item book = Item.get(Item.ENCHANTED_BOOK);
+                    book.addEnchantment(Enchantment.get(name).setLevel(level, false));
+                    Registries.CREATIVE_ITEM.register(book);
+                }
             } catch (Exception e) {
-                getLogger().error("Failed to register the enchantment " + enchantment.getIdentifier(), e);
+                getLogger().error("Failed to register the vanilla enchantment " + name, e);
             }
         }
+    }
+
+    private void register(String key, RuppimEnchantment enchantment) {
+        Settings settings = custom(key);
+        if (!settings.bool("enabled", true)) {
+            return;
+        }
+        try {
+            Registries.ENCHANTMENT.registerCustom(enchantment, false);
+            this.enabled.add(key);
+            for (int level = 1; level <= enchantment.getMaxLevel(); level++) {
+                Item book = Item.get(Item.ENCHANTED_BOOK);
+                book.addEnchantment(Enchantment.get(enchantment.getIdentifier().toString()).setLevel(level));
+                Registries.CREATIVE_ITEM.register(book);
+            }
+        } catch (Exception e) {
+            getLogger().error("Failed to register the enchantment " + key, e);
+        }
+    }
+
+    private void registerCustom() {
+        this.register("drill", new RuppimEnchantment(Ids.DRILL, "Бур", EnchantmentType.DIGGER, custom("drill"), 2, "RARE"));
+        this.register("magnet", new RuppimEnchantment(Ids.MAGNET, "Магнит", EnchantmentType.DIGGER, custom("magnet"), 1, "RARE"));
+        this.register("auto_smelt", new RuppimEnchantment(Ids.AUTO_SMELT, "Автопереплавка", EnchantmentType.DIGGER, custom("auto_smelt"), 1, "RARE"));
+        this.register("poison", new PoisonEnchantment(custom("poison")));
+        this.register("teleport", new RuppimEnchantment(Ids.TELEPORT, "Телепорт", EnchantmentType.ALL, custom("teleport"), 1, "RARE"));
+        this.register("protector", new RuppimEnchantment(Ids.PROTECTOR, "Защитник", EnchantmentType.DIGGER, custom("protector"), 1, "RARE"));
+        this.register("farmer", new RuppimEnchantment(Ids.FARMER, "Фермер", EnchantmentType.DIGGER, custom("farmer"), 1, "RARE"));
+        this.register("lumberjack", new RuppimEnchantment(Ids.LUMBERJACK, "Лесник", EnchantmentType.DIGGER, custom("lumberjack"), 1, "RARE"));
+        this.register("lavawalker", new RuppimEnchantment(Ids.LAVAWALKER, "Лаваход", EnchantmentType.ARMOR_FEET, custom("lavawalker"), 2, "RARE"));
     }
 
     @Override
     public void onEnable() {
         getServer().getPluginManager().registerEvents(new BlockListener(this), this);
-        getServer().getPluginManager().registerEvents(new ProjectileListener(), this);
-        getLogger().info("RuppimEnchants enabled");
+        getServer().getPluginManager().registerEvents(new ProjectileListener(this), this);
+        getServer().getPluginManager().registerEvents(new MoveListener(this), this);
+        getLogger().info("RuppimEnchants enabled, custom enchantments: " + this.enabled);
     }
 }

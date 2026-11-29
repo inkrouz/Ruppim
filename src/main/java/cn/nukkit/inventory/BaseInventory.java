@@ -150,6 +150,9 @@ public abstract class BaseInventory implements Inventory {
     @Override
     public boolean setItem(int index, Item item, boolean send) {
         //item = item.clone();
+        if (cn.nukkit.utils.ItemBan.isBanned(item)) {
+            item = Item.get(0);
+        }
         if (index < 0 || index >= this.size || !this.allowedToAdd(item)) {
             return false;
         } else if (item.getId() == 0 || item.getCount() <= 0) {
@@ -289,7 +292,7 @@ public abstract class BaseInventory implements Inventory {
     public Item[] addItem(Item... slots) {
         List<Item> itemSlots = new ArrayList<>();
         for (Item slot : slots) {
-            if (slot.getId() != 0 && slot.getCount() > 0) {
+            if (slot.getId() != 0 && slot.getCount() > 0 && !cn.nukkit.utils.ItemBan.isBanned(slot)) {
                 itemSlots.add(slot.clone());
             }
         }

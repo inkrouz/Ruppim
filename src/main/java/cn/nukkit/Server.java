@@ -330,13 +330,6 @@ public class Server {
         Registries.ITEM_LEGACY.init();
         Registries.ITEM.init();
         Registries.CREATIVE_ITEM.init();
-        for (int[] entry : cn.nukkit.inventory.CustomBooks.LEVELS) {
-            for (int i = 1; i < entry.length; i++) {
-                cn.nukkit.item.Item book = cn.nukkit.item.Item.get(cn.nukkit.item.Item.ENCHANTED_BOOK);
-                book.addEnchantment(cn.nukkit.item.enchantment.Enchantment.get(entry[0]).setLevel(entry[i], false));
-                Registries.CREATIVE_ITEM.register(book);
-            }
-        }
         EnumBiome.values();
         Attribute.init();
         GlobalBlockPalette.getOrCreateRuntimeId(ProtocolInfo.CURRENT_PROTOCOL, 0, 0);

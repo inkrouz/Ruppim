@@ -13,31 +13,41 @@ import cn.nukkit.event.entity.ProjectileLaunchEvent;
 import cn.nukkit.event.player.PlayerTeleportEvent;
 import cn.nukkit.item.Item;
 import cn.nukkit.level.Location;
-import su.ruppim.enchants.enchant.EnchantmentTeleport;
+import su.ruppim.enchants.RuppimEnchants;
+import su.ruppim.enchants.enchant.Ids;
+import su.ruppim.enchants.util.Cooldowns;
+import su.ruppim.enchants.util.Settings;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-/** "Телепорт": with a 50% chance the shooter and the living target swap places. */
+/** "Телепорт": with a configurable chance the shooter and the living target swap places. */
 public class ProjectileListener implements Listener {
 
     private static final String TAG = "ruppimTeleport";
 
-    private static void mark(Entity projectile, Item weapon) {
-        if (weapon != null && weapon.hasCompoundTag() && weapon.hasCustomEnchantment(EnchantmentTeleport.IDENTIFIER)) {
+    private final RuppimEnchants plugin;
+
+    public ProjectileListener(RuppimEnchants plugin) {
+        this.plugin = plugin;
+    }
+
+    private void mark(Entity projectile, Item weapon) {
+        if (this.plugin.isEnabled("teleport") && weapon != null && weapon.hasCompoundTag()
+                && weapon.hasCustomEnchantment(Ids.TELEPORT)) {
             projectile.namedTag.putBoolean(TAG, true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onShoot(EntityShootBowEvent event) {
-        mark(event.getProjectile(), event.getBow());
+        this.mark(event.getProjectile(), event.getBow());
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onLaunch(ProjectileLaunchEvent event) {
         EntityProjectile projectile = event.getEntity();
         if (projectile.shootingEntity instanceof Player player) {
-            mark(projectile, player.getInventory().getItemInHand());
+            this.mark(projectile, player.getInventory().getItemInHand());
         }
     }
 
@@ -51,8 +61,12 @@ public class ProjectileListener implements Listener {
                 || !(target instanceof EntityLiving)
                 || target == shooter || !target.isAlive() || !shooter.isAlive() || !shooter.isOnline()
                 || target.getLevel() != shooter.getLevel()
-                || (target instanceof Player victim && !victim.isSurvival() && !victim.isAdventure())
-                || ThreadLocalRandom.current().nextBoolean()) {
+                || (target instanceof Player victim && !victim.isSurvival() && !victim.isAdventure())) {
+            return;
+        }
+        Settings settings = this.plugin.custom("teleport");
+        if (ThreadLocalRandom.current().nextInt(100) >= settings.integer("chance-percent", 50)
+                || !Cooldowns.tryUse("teleport", shooter.getUniqueId(), settings.lng("cooldown-ms", 0))) {
             return;
         }
         Location shooterPlace = shooter.getLocation();

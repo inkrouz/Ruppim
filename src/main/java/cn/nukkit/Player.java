@@ -2790,7 +2790,7 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
                 .filter(pack -> pack.getPackProtocol() <= protocol)
                 .toArray(ResourcePack[]::new);
 
-        infoPacket.mustAccept = this.server.getSettings().general().forceResources();
+        infoPacket.mustAccept = true; // Ruppim: server resource packs are always required
         this.dataPacket(infoPacket);
     }
     private static String potionMode() {
@@ -2948,6 +2948,7 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
         }
 
         this.refreshDrillLore();
+        cn.nukkit.utils.ItemBan.sweepPlayer(this);
 
         PlayerLoginEvent ev;
         ev = new PlayerLoginEvent(this, "Plugin reason");
@@ -4796,9 +4797,30 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
         }
         if (WorldBorder.contains(this.level, this.x, this.z)) {
             // remember a point with some distance to the edge
-            if (Math.abs(WorldBorder.clampX(this.level, this.x, 1) - this.x) < 0.001
-                    && Math.abs(WorldBorder.clampZ(this.level, this.z, 1) - this.z) < 0.001) {
+            double cx = WorldBorder.clampX(this.level, this.x, 1);
+            double cz = WorldBorder.clampZ(this.level, this.z, 1);
+            if (Math.abs(cx - this.x) < 0.001 && Math.abs(cz - this.z) < 0.001) {
                 this.lastInsideBorder = this.getLocation();
+                return;
+            }
+            // soft zone: the last block before the edge gently pushes back
+            double px = Math.abs(cx - this.x) >= 0.001 ? -Math.signum(this.x) * 0.22 : 0;
+            double pz = Math.abs(cz - this.z) >= 0.001 ? -Math.signum(this.z) * 0.22 : 0;
+            this.setMotion(new Vector3(this.motionX * 0.5 + px, this.motionY, this.motionZ * 0.5 + pz));
+            return;
+        }
+
+        // slightly outside: no teleport, a strong push back is enough (the player cannot walk on)
+        double overX = Math.abs(this.x - WorldBorder.clampX(this.level, this.x, 0));
+        double overZ = Math.abs(this.z - WorldBorder.clampZ(this.level, this.z, 0));
+        if (this.riding == null && Math.max(overX, overZ) <= 2.5) {
+            double kx = overX > 0 ? -Math.signum(this.x) : 0;
+            double kz = overZ > 0 ? -Math.signum(this.z) : 0;
+            this.setMotion(new Vector3(kx * 0.65, Math.max(this.motionY, 0.1), kz * 0.65));
+            this.resetFallDistance();
+            if (System.currentTimeMillis() - this.lastBorderMessage > 2000) {
+                this.lastBorderMessage = System.currentTimeMillis();
+                this.sendTip(WorldBorder.message(this.level));
             }
             return;
         }

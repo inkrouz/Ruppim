@@ -2420,7 +2420,7 @@ public class Level implements ChunkManager, Metadatable {
     }
 
     public void dropItem(Vector3 source, Item item, Vector3 motion, boolean dropAround, int delay) {
-        if (item.getId() != 0 && item.getCount() > 0) {
+        if (item.getId() != 0 && item.getCount() > 0 && !cn.nukkit.utils.ItemBan.isBanned(item)) {
             if (motion == null) {
                 if (dropAround) {
                     float f = ThreadLocalRandom.current().nextFloat() * 0.5f;
@@ -2468,7 +2468,7 @@ public class Level implements ChunkManager, Metadatable {
     public EntityItem dropAndGetItem(Vector3 source, Item item, Vector3 motion, boolean dropAround, int delay) {
         EntityItem itemEntity = null;
 
-        if (item.getId() != 0 && item.getCount() > 0) {
+        if (item.getId() != 0 && item.getCount() > 0 && !cn.nukkit.utils.ItemBan.isBanned(item)) {
             if (motion == null) {
                 if (dropAround) {
                     float f = ThreadLocalRandom.current().nextFloat() * 0.5f;

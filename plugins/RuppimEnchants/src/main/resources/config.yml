@@ -1,0 +1,125 @@
+# RuppimEnchants - настройки всех чаров.
+# Перезапустите сервер после изменений.
+#
+# items - на какие предметы можно наложить чар. Можно писать:
+#   pickaxe, shovel, axe, hoe, sword, tool (кирка/лопата/топор/мотыга), shears, bow, crossbow, trident,
+#   armor, helmet, chestplate, leggings, boots, durable (всё с прочностью), all (всё)
+#   либо точный id предмета, например minecraft:diamond_pickaxe
+# cooldown-ms - перезарядка в миллисекундах (0 = нет)
+# description - описание, показывается ТОЛЬКО на книге; на инструменте виден один название чара
+# rarity - common / uncommon / rare / very_rare (влияет на цену в наковальне)
+
+# ===== Обычные чары с повышенными уровнями (книги) =====
+# book-levels - какие книги появятся в креативе и их можно будет применить (нажать книгой на предмет)
+vanilla:
+  protection:
+    book-levels: [5]
+    items: [armor]
+  unbreaking:
+    book-levels: [4, 5]
+    items: [durable]
+  sharpness:
+    book-levels: [6, 7]
+    items: [sword]
+  efficiency:
+    book-levels: [6, 7, 8, 9, 10]
+    items: [tool]
+  fortune:
+    book-levels: [4, 5, 7]
+    items: [tool]
+  # Можно добавить и другие (раскомментируйте):
+  # looting:
+  #   book-levels: [4, 5]
+  #   items: [sword]
+  # power:
+  #   book-levels: [6, 7]
+  #   items: [bow]
+  # fire_protection / blast_protection / projectile_protection / feather_falling / thorns /
+  # respiration / depth_strider / smite / bane_of_arthropods / knockback / fire_aspect / punch / flame
+
+# ===== Кастомные чары =====
+custom:
+  drill:
+    enabled: true
+    name: "Бур"
+    description: "Ломает область 3x3 (ур. 1) или 5x5 (ур. 2) на 2 блока вглубь"
+    max-level: 2
+    rarity: rare
+    items: [pickaxe, shovel]
+    cooldown-ms: 0
+    # размер области для каждого уровня
+    sizes: [3, 5]
+    depth: 2
+  lumberjack:
+    enabled: true
+    name: "Лесник"
+    description: "Срубает всё дерево целиком за один удар"
+    max-level: 1
+    rarity: rare
+    items: [axe]
+    cooldown-ms: 2000
+    max-logs: 256
+    max-radius: 12
+    # рубить только деревья (брёвна с листвой рядом), а не постройки игроков
+    require-leaves: true
+    break-leaves: false
+    # при приседании чар не срабатывает
+    sneak-disables: true
+  lavawalker:
+    enabled: true
+    name: "Лаваход"
+    description: "Превращает лаву под ногами в обсидиан: 3x3 (ур. 1) или 5x5 (ур. 2)"
+    max-level: 2
+    rarity: rare
+    items: [boots]
+    sizes: [3, 5]
+    # через сколько секунд обсидиан снова станет лавой (0 = остаётся навсегда)
+    revert-seconds: 0
+  magnet:
+    enabled: true
+    name: "Магнит"
+    description: "Добытые предметы сразу попадают в инвентарь"
+    max-level: 1
+    rarity: rare
+    items: [pickaxe, shovel, axe, hoe, shears]
+  auto_smelt:
+    enabled: true
+    name: "Автопереплавка"
+    description: "Руда сразу выпадает переплавленной"
+    max-level: 1
+    rarity: rare
+    items: [pickaxe]
+  poison:
+    enabled: true
+    name: "Яд"
+    description: "Шанс наложить на цель иссушение"
+    max-level: 1
+    rarity: rare
+    items: [sword]
+    chance-percent: 10
+    cooldown-ms: 7000
+    amplifier: 4
+    duration-seconds: 4
+  teleport:
+    enabled: true
+    name: "Телепорт"
+    description: "Шанс поменяться местами с целью при попадании"
+    max-level: 1
+    rarity: rare
+    items: [bow, crossbow, trident]
+    chance-percent: 50
+    cooldown-ms: 0
+  protector:
+    enabled: true
+    name: "Защитник"
+    description: "Не даёт сломать невыросшие культуры"
+    max-level: 1
+    rarity: rare
+    items: [hoe]
+  farmer:
+    enabled: true
+    name: "Фермер"
+    description: "Автоматически пересаживает культуру после сбора"
+    max-level: 1
+    rarity: rare
+    items: [hoe]

@@ -31,10 +31,16 @@ public final class CustomEnchantmentDisplayLore implements CustomEnchantmentDisp
             }
         }
 
+        boolean book = item.getId() == Item.ENCHANTED_BOOK;
         for (Enchantment enchantment : customEnchantments) {
             lore.add(new StringTag("", MARK + "§r§7" + enchantment.getName()
                     + (enchantment.getLevel() > 1 ? " " + (enchantment.getLevel() <= 10
                     ? Enchantment.getLevelString(enchantment.getLevel()) : enchantment.getLevel()) : "")));
+            // the description is shown on books only, tools show just the name
+            String description = book ? enchantment.getDescription() : null;
+            if (description != null && !description.isBlank()) {
+                lore.add(new StringTag("", MARK + "§r§8" + description));
+            }
         }
 
         if (lore.size() > 0) {
