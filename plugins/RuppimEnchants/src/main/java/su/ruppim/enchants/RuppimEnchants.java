@@ -8,6 +8,8 @@ import cn.nukkit.plugin.PluginBase;
 import cn.nukkit.registry.Registries;
 import su.ruppim.enchants.enchant.*;
 import su.ruppim.enchants.listener.BlockListener;
+import su.ruppim.enchants.listener.ChanceListener;
+import su.ruppim.enchants.listener.VacuumTask;
 import su.ruppim.enchants.listener.MoveListener;
 import su.ruppim.enchants.listener.ProjectileListener;
 import su.ruppim.enchants.util.ItemFilter;
@@ -98,6 +100,8 @@ public class RuppimEnchants extends PluginBase {
     }
 
     private void registerCustom() {
+        this.register("vacuum", new VacuumEnchantment(custom("vacuum")));
+        this.register("chance", new ChanceEnchantment(custom("chance")));
         this.register("drill", new RuppimEnchantment(Ids.DRILL, "Бур", EnchantmentType.DIGGER, custom("drill"), 2, "RARE"));
         this.register("magnet", new RuppimEnchantment(Ids.MAGNET, "Магнит", EnchantmentType.DIGGER, custom("magnet"), 1, "RARE"));
         this.register("auto_smelt", new RuppimEnchantment(Ids.AUTO_SMELT, "Автопереплавка", EnchantmentType.DIGGER, custom("auto_smelt"), 1, "RARE"));
@@ -112,6 +116,12 @@ public class RuppimEnchants extends PluginBase {
     @Override
     public void onEnable() {
         getServer().getPluginManager().registerEvents(new BlockListener(this), this);
+        if (isEnabled("chance")) {
+            getServer().getPluginManager().registerEvents(new ChanceListener(), this);
+        }
+        if (isEnabled("vacuum")) {
+            getServer().getScheduler().scheduleRepeatingTask(this, new VacuumTask(custom("vacuum")), 10);
+        }
         getServer().getPluginManager().registerEvents(new ProjectileListener(this), this);
         getServer().getPluginManager().registerEvents(new MoveListener(this), this);
         getLogger().info("RuppimEnchants enabled, custom enchantments: " + this.enabled);

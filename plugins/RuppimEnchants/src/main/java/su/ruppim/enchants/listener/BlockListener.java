@@ -49,7 +49,8 @@ public class BlockListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    // MONITOR: with an earlier priority another plugin could still cancel after the magnet gave the drops (dupe)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         Player player = event.getPlayer();
         Item item = event.getItem();

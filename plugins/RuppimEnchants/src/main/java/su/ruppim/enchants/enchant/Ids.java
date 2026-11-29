@@ -11,6 +11,8 @@ public final class Ids {
     public static final String PROTECTOR = "ruppim:protector";
     public static final String FARMER = "ruppim:farmer";
     public static final String LUMBERJACK = "ruppim:lumberjack";
+    public static final String VACUUM = "ruppim:vacuum";
+    public static final String CHANCE = "ruppim:chance";
     public static final String LAVAWALKER = "ruppim:lavawalker";
 
     private Ids() {

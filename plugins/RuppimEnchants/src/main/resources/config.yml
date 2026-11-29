@@ -123,3 +123,21 @@ custom:
     max-level: 1
     rarity: rare
     items: [hoe]
+  vacuum:
+    enabled: true
+    name: "Пылесос"
+    description: "Шалкер в инвентаре собирает с земли ценные вещи"
+    max-level: 1
+    rarity: rare
+    radius: 6
+    # при приседании не собирает (удобно, чтобы выбросить вещи)
+    pause-while-sneaking: true
+    # инструменты, оружие, броня, зачарованные книги и вещи собираются всегда,
+    # из остального только этот список (камень, земля и прочий мусор не берутся)
+    resources: [enchanted_golden_apple, golden_apple, totem_of_undying, elytra, nether_star, diamond, diamond_block, emerald, emerald_block, netherite_ingot, netherite_scrap, netherite_block, ancient_debris, gold_ingot, gold_block, iron_ingot, iron_block, copper_ingot, raw_iron, raw_gold, raw_copper, coal, redstone, lapis_lazuli, quartz, amethyst_shard, ender_pearl, experience_bottle]
+  chance:
+    enabled: true
+    name: "Шанс"
+    description: "При поломке предмет восстанавливается, а этот чар пропадает"
+    max-level: 1
+    rarity: rare
