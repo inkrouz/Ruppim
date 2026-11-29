@@ -17,7 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /** Protects the menu: nothing but potions moves in, no decoration ever moves out. */
-final class MenuListener implements Listener {
+public final class MenuListener implements Listener {
 
     private final RuppimPotions plugin;
 
