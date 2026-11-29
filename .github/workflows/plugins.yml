@@ -45,7 +45,8 @@ jobs:
             msg=$(grep -E "error:|What went wrong|FAILED|not found|Could not" -A3 build.log | head -40)
             echo "::error title=Build log::${msg//$'\n'/%0A}"
           fi
-          ls -l plugins/RuppimEnchants/build/libs plugins/RuppimCombo/build/libs
+          dbg="$(./gradlew projects -q 2>&1 | head -20; find . -path ./node_modules -prune -o -name 'Ruppim*.jar' -print | head; ls plugins plugins/RuppimCombo 2>&1)"
+          echo "::warning title=Debug::${dbg//$'\n'/%0A}"
           exit $code
 
       - name: Publish to the plugins-dev release
