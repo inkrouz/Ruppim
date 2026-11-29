@@ -129,7 +129,8 @@ custom:
     description: "Шалкер в инвентаре собирает с земли ценные вещи"
     max-level: 1
     rarity: rare
-    radius: 6
+    # дальность в блоках от игрока: 1.0 = как обычный подбор предметов (только вплотную)
+    pickup-reach: 1.0
     # при приседании не собирает (удобно, чтобы выбросить вещи)
     pause-while-sneaking: true
     # инструменты, оружие, броня, зачарованные книги и вещи собираются всегда,
@@ -141,3 +142,30 @@ custom:
     description: "При поломке предмет восстанавливается, а этот чар пропадает"
     max-level: 1
     rarity: rare
+  trash:
+    enabled: true
+    name: "Очистка"
+    description: "Присядь и нажми ПКМ (или /trash): выбери, что не должно выпадать при добыче"
+    max-level: 1
+    rarity: rare
+    items: [pickaxe, shovel, axe, hoe]
+    # блоки в меню. Отмеченный предмет при добыче этим инструментом уничтожается
+    blocks:
+      - cobblestone
+      - stone
+      - cobbled_deepslate
+      - deepslate
+      - dirt
+      - gravel
+      - sand
+      - sandstone
+      - andesite
+      - diorite
+      - granite
+      - tuff
+      - calcite
+      - netherrack
+      - basalt
+      - blackstone
+      - end_stone
+      - flint

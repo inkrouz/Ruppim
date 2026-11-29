@@ -55,9 +55,9 @@ jobs:
         run: |
           set +e
           {
-            ls -l plugins/RuppimEnchants/build/libs plugins/RuppimCombo/build/libs
+            ls -l plugins/*/build/libs
             gh release view plugins-dev >/dev/null 2>&1 || gh release create plugins-dev --prerelease --target "${{ github.sha }}" --title "Ruppim plugins (dev)" --notes "Plugin jars built from the dev branch"
-            gh release upload plugins-dev plugins/RuppimEnchants/build/libs/RuppimEnchants.jar plugins/RuppimCombo/build/libs/RuppimCombo.jar build/libs/Ruppim-*-SNAPSHOT.jar --clobber
+            gh release upload plugins-dev plugins/RuppimEnchants/build/libs/RuppimEnchants.jar plugins/RuppimCombo/build/libs/RuppimCombo.jar plugins/RuppimPotions/build/libs/RuppimPotions.jar build/libs/Ruppim-*-SNAPSHOT.jar --clobber
           } > publish.log 2>&1
           code=$?
           if [ "$code" -ne 0 ]; then

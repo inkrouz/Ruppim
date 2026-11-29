@@ -21,7 +21,7 @@ public final class VacuumTask extends Task {
 
     private static final int SHULKER_SIZE = 27;
 
-    private final double radius;
+    private final double reach;
     private final boolean pauseWhileSneaking;
     private final Set<String> wanted = new HashSet<>();
 
@@ -33,7 +33,8 @@ public final class VacuumTask extends Task {
             "ender_pearl", "experience_bottle");
 
     public VacuumTask(Settings settings) {
-        this.radius = Math.min(16, Math.max(1, settings.dbl("radius", 6)));
+        // the same distance at which the player picks items up himself (a new key: old configs have radius: 6)
+        this.reach = Math.min(3, Math.max(0.2, settings.dbl("pickup-reach", 1.0)));
         this.pauseWhileSneaking = settings.bool("pause-while-sneaking", true);
         // an old config.yml has no list yet
         List<String> configured = settings.list("resources");
@@ -74,6 +75,13 @@ public final class VacuumTask extends Task {
     }
 
     private void collect(Player player, int slot, Item box) {
+        Entity[] near = player.getLevel().getNearbyEntities(
+                player.getBoundingBox().grow(this.reach, 0.5, this.reach), player);
+        // the box is only read when there is something to take, the task runs every tick
+        if (java.util.Arrays.stream(near).noneMatch(e -> e instanceof EntityItem drop && !drop.closed
+                && drop.getPickupDelay() <= 0 && drop.getItem() != null && this.isWanted(drop.getItem()))) {
+            return;
+        }
         Item[] content = new Item[SHULKER_SIZE];
         CompoundTag tag = box.hasCompoundTag() ? box.getNamedTag() : new CompoundTag();
         for (CompoundTag entry : tag.getList("Items", CompoundTag.class).getAll()) {
@@ -84,8 +92,7 @@ public final class VacuumTask extends Task {
         }
 
         boolean changed = false;
-        for (Entity entity : player.getLevel().getNearbyEntities(
-                player.getBoundingBox().grow(this.radius, this.radius, this.radius), player)) {
+        for (Entity entity : near) {
             if (!(entity instanceof EntityItem drop) || drop.closed || !drop.isAlive() || drop.getPickupDelay() > 0) {
                 continue;
             }

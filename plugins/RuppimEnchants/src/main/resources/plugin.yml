@@ -4,3 +4,11 @@ version: "1.0.0"
 api: ["1.0.0"]
 author: inkrouz
 description: Кастомные чары Ruppim - Бур, Магнит, Автопереплавка, Яд, Телепорт, Защитник, Фермер
+commands:
+  trash:
+    description: "Меню чара Очистка для инструмента в руке"
+    usage: "/trash"
+    permission: ruppimenchants.trash
+permissions:
+  ruppimenchants.trash:
+    default: true

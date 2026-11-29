@@ -1,5 +1,8 @@
 package su.ruppim.enchants;
 
+import cn.nukkit.Player;
+import cn.nukkit.command.Command;
+import cn.nukkit.command.CommandSender;
 import cn.nukkit.item.Item;
 import cn.nukkit.item.enchantment.Enchantment;
 import cn.nukkit.item.enchantment.EnchantmentType;
@@ -9,6 +12,7 @@ import cn.nukkit.registry.Registries;
 import su.ruppim.enchants.enchant.*;
 import su.ruppim.enchants.listener.BlockListener;
 import su.ruppim.enchants.listener.ChanceListener;
+import su.ruppim.enchants.listener.TrashListener;
 import su.ruppim.enchants.listener.VacuumTask;
 import su.ruppim.enchants.listener.MoveListener;
 import su.ruppim.enchants.listener.ProjectileListener;
@@ -39,6 +43,20 @@ public class RuppimEnchants extends PluginBase {
 
     public Settings custom(String key) {
         return new Settings(getConfig(), "custom." + key);
+    }
+
+    private TrashListener trash;
+
+    private Settings trashSettings() {
+        return custom("trash");
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!(sender instanceof Player player) || this.trash == null || !this.trash.open(player)) {
+            sender.sendMessage("§eВозьмите в руку инструмент с чаром «Очистка»");
+        }
+        return true;
     }
 
     @Override
@@ -100,6 +118,13 @@ public class RuppimEnchants extends PluginBase {
     }
 
     private void registerCustom() {
+        this.register("trash", new RuppimEnchantment(Ids.TRASH, "Очистка", EnchantmentType.DIGGER, trashSettings(), 1, "RARE") {
+            @Override
+            public boolean canEnchant(Item item) {
+                // works with a config.yml that has no "trash" section yet
+                return item.isPickaxe() || item.isShovel() || item.isAxe() || item.isHoe();
+            }
+        });
         this.register("vacuum", new VacuumEnchantment(custom("vacuum")));
         this.register("chance", new ChanceEnchantment(custom("chance")));
         this.register("drill", new RuppimEnchantment(Ids.DRILL, "Бур", EnchantmentType.DIGGER, custom("drill"), 2, "RARE"));
@@ -116,11 +141,15 @@ public class RuppimEnchants extends PluginBase {
     @Override
     public void onEnable() {
         getServer().getPluginManager().registerEvents(new BlockListener(this), this);
+        if (isEnabled("trash")) {
+            this.trash = new TrashListener(custom("trash"));
+            getServer().getPluginManager().registerEvents(this.trash, this);
+        }
         if (isEnabled("chance")) {
             getServer().getPluginManager().registerEvents(new ChanceListener(), this);
         }
         if (isEnabled("vacuum")) {
-            getServer().getScheduler().scheduleRepeatingTask(this, new VacuumTask(custom("vacuum")), 10);
+            getServer().getScheduler().scheduleRepeatingTask(this, new VacuumTask(custom("vacuum")), 1);
         }
         getServer().getPluginManager().registerEvents(new ProjectileListener(this), this);
         getServer().getPluginManager().registerEvents(new MoveListener(this), this);

@@ -1,0 +1,14 @@
+name: RuppimPotions
+main: su.ruppim.potions.RuppimPotions
+version: "1.0.0"
+api: ["1.0.0"]
+author: inkrouz
+description: Совмещение зелий в меню /potstack
+commands:
+  potstack:
+    description: "Наковальня зелий: совмещение двух зелий"
+    usage: "/potstack"
+    permission: ruppimpotions.use
+permissions:
+  ruppimpotions.use:
+    default: true

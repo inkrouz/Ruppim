@@ -78,9 +78,6 @@ public class BlockAnvil extends BlockFallableMeta implements Faceable {
     @Override
     public boolean onActivate(Item item, Player player) {
         if (player != null) {
-            if (item instanceof cn.nukkit.item.ItemPotion && cn.nukkit.item.PotionMixMenu.open(player, this)) {
-                return true;
-            }
             player.addWindow(new AnvilInventory(player.getUIInventory(), this), Player.ANVIL_WINDOW_ID);
         }
         return true;
