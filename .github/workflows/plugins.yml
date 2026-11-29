@@ -36,8 +36,17 @@ jobs:
 
       - name: Build plugin jars
         run: |
+          set +e
           chmod +x ./gradlew
-          ./gradlew :plugins:RuppimEnchants:jar :plugins:RuppimCombo:jar --no-daemon
+          bash native/build.sh || echo "Native core skipped"
+          ./gradlew build 2>&1 | tee build.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            msg=$(grep -E "error:|What went wrong|FAILED|not found|Could not" -A3 build.log | head -40)
+            echo "::error title=Build log::${msg//$'\n'/%0A}"
+          fi
+          ls -l plugins/RuppimEnchants/build/libs plugins/RuppimCombo/build/libs
+          exit $code
 
       - name: Publish to the plugins-dev release
         env:
