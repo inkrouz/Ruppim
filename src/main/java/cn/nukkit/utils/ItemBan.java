@@ -4,7 +4,6 @@ import cn.nukkit.Nukkit;
 import cn.nukkit.Player;
 import cn.nukkit.Server;
 import cn.nukkit.blockentity.BlockEntity;
-import cn.nukkit.blockentity.BlockEntityContainer;
 import cn.nukkit.command.CommandSender;
 import cn.nukkit.entity.item.EntityItem;
 import cn.nukkit.inventory.Inventory;
@@ -190,8 +189,8 @@ public final class ItemBan {
         for (Level level : server.getLevels().values()) {
             for (var chunk : level.getChunks().values()) {
                 for (BlockEntity entity : chunk.getBlockEntities().values()) {
-                    if (entity instanceof BlockEntityContainer container) {
-                        sweep(container.getInventory());
+                    if (entity instanceof cn.nukkit.inventory.InventoryHolder holder) {
+                        sweep(holder.getInventory());
                     }
                 }
             }
