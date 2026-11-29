@@ -1,0 +1,14 @@
+name: RuppimCombo
+main: su.ruppim.combo.RuppimCombo
+version: "1.0.0"
+api: ["1.0.0"]
+author: inkrouz
+description: Комбо-система PvP - сила удара на 50% зависит от КПС и на 50% от скилла
+commands:
+  combo:
+    description: Показать или скрыть комбо-панель
+    usage: /combo
+    permission: ruppimcombo.use
+permissions:
+  ruppimcombo.use:
+    default: true

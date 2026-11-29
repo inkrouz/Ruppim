@@ -1,0 +1,6 @@
+name: RuppimEnchants
+main: su.ruppim.enchants.RuppimEnchants
+version: "1.0.0"
+api: ["1.0.0"]
+author: inkrouz
+description: Кастомные чары Ruppim - Бур, Магнит, Автопереплавка, Яд, Телепорт, Защитник, Фермер
