@@ -1,8 +1,11 @@
 package su.ruppim.potions;
 
 import cn.nukkit.Player;
+import cn.nukkit.block.Block;
 import cn.nukkit.command.Command;
 import cn.nukkit.command.CommandSender;
+import cn.nukkit.level.Level;
+import cn.nukkit.math.BlockFace;
 import cn.nukkit.math.Vector3;
 import cn.nukkit.plugin.PluginBase;
 
@@ -45,10 +48,10 @@ public class RuppimPotions extends PluginBase {
             return;
         }
         this.close(player);
-        // above the head: close enough for the client and out of sight
-        Vector3 at = player.floor().add(0, 3, 0);
-        if (at.y >= player.getLevel().getMaxBlockY()) {
-            at = player.floor().add(0, -2, 0);
+        Vector3 at = findHiddenPlace(player);
+        if (at == null) {
+            player.sendMessage("§eВстаньте на землю (под ногами нужно хотя бы 3 слоя блоков) и повторите");
+            return;
         }
         AnvilMenu menu = new AnvilMenu(player, new AnvilMenu.Holder(at), this.cost);
         this.menus.put(player.getUniqueId(), menu);
@@ -62,6 +65,51 @@ public class RuppimPotions extends PluginBase {
                 player.sendMessage("§cНе удалось открыть меню, закройте инвентарь и повторите");
             }
         }, 5);
+    }
+
+    private static final BlockFace[] SIDES = BlockFace.values();
+
+    private static boolean covers(Block block) {
+        return block.isSolid() && !block.isTransparent();
+    }
+
+    /**
+     * The fake chest must never be seen: it goes into the ground, at a block that is closed by full blocks
+     * on all six sides. Nearest places are tried first.
+     *
+     * @return null if there is no such place near the player
+     */
+    static Vector3 findHiddenPlace(Player player) {
+        Level level = player.getLevel();
+        int px = player.getFloorX();
+        int py = player.getFloorY();
+        int pz = player.getFloorZ();
+        for (int down = 2; down <= 5; down++) {
+            for (int ring = 0; ring <= 2; ring++) {
+                for (int dx = -ring; dx <= ring; dx++) {
+                    for (int dz = -ring; dz <= ring; dz++) {
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) != ring || py - down - 1 < level.getMinBlockY()) {
+                            continue;
+                        }
+                        Block block = level.getBlock(new Vector3(px + dx, py - down, pz + dz));
+                        if (!covers(block) || level.getBlockEntity(block) != null) {
+                            continue;
+                        }
+                        boolean hidden = true;
+                        for (BlockFace side : SIDES) {
+                            if (!covers(level.getBlock(block.getSideVec(side)))) {
+                                hidden = false;
+                                break;
+                            }
+                        }
+                        if (hidden) {
+                            return new Vector3(block.x, block.y, block.z);
+                        }
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     AnvilMenu menuOf(Player player) {
