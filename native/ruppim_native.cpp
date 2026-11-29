@@ -48,7 +48,7 @@ double noise(int64_t seed, int x, int z, int cell) {
 extern "C" {
 
 // boxes: x, z, sizeX, sizeZ, top  (5 ints per piece)
-// ceil[256]: top air block of the cave in this column, or -1 when the column is not dug
+// ceil[256]: top air block of the cave in this column, or -32768 when the column is not dug
 // decor[256]: 0 deepslate, 1 sculk, 2 sensor, 3 catalyst, 4 shrieker, 5 lava, 9 inside a building
 // shell[256]: 1 = rock wall of the cave, to be turned into deepslate
 JNIEXPORT void JNICALL Java_cn_nukkit_nativecore_RuppimNative_cavern0(
@@ -84,7 +84,7 @@ JNIEXPORT void JNICALL Java_cn_nukkit_nativecore_RuppimNative_cavern0(
                 bestEdge = std::min(bestEdge, d);
             }
             int idx = lx << 4 | lz;
-            ceilOut[idx] = -1;
+            ceilOut[idx] = -32768;
             decorOut[idx] = 0;
             shellOut[idx] = 0;
             if (bestEdge <= margin) {

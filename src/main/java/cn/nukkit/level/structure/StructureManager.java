@@ -335,7 +335,7 @@ public final class StructureManager {
             for (int z = 0; z < 16; z++) {
                 int idx = x << 4 | z;
                 int top = Math.min(ceil[idx], maxY - 3);
-                if (top >= 0) {
+                if (ceil[idx] != cn.nukkit.nativecore.RuppimNative.NO_CAVE) {
                     // dig the air
                     for (int y = floor; y <= top; y++) {
                         int id = chunk.getBlockId(x, y, z, 0);

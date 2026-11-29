@@ -18,6 +18,9 @@ import java.util.PriorityQueue;
 @Log4j2
 public final class RuppimNative {
 
+    /** ceil value of a column that is not dug (heights can be negative, so -1 does not work) */
+    public static final int NO_CAVE = -32768;
+
     private static final boolean AVAILABLE = load();
 
     private RuppimNative() {
@@ -74,7 +77,7 @@ public final class RuppimNative {
      * Shape of the ancient city cave in one chunk.
      *
      * @param boxes x, z, sizeX, sizeZ, topY for every building piece
-     * @param ceil  out, 256 entries (x << 4 | z): top air block of the cave, -1 = not dug
+     * @param ceil  out, 256 entries (x << 4 | z): top air block of the cave, NO_CAVE = not dug
      * @param decor out, 256 entries: 0 deepslate, 1 sculk, 2 sensor, 3 catalyst, 4 shrieker, 5 lava, 9 inside a building
      * @param shell out, 256 entries: 1 = rock wall of the cave
      */
@@ -164,7 +167,7 @@ public final class RuppimNative {
                     bestEdge = Math.min(bestEdge, d);
                 }
                 int idx = lx << 4 | lz;
-                ceil[idx] = -1;
+                ceil[idx] = NO_CAVE;
                 decor[idx] = 0;
                 shell[idx] = 0;
                 if (bestEdge <= margin) {
