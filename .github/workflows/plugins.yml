@@ -52,5 +52,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view plugins-dev >/dev/null 2>&1 || gh release create plugins-dev --prerelease --title "Ruppim plugins (dev)" --notes "Plugin jars built from the dev branch"
-          gh release upload plugins-dev plugins/RuppimEnchants/build/libs/RuppimEnchants.jar plugins/RuppimCombo/build/libs/RuppimCombo.jar --clobber
+          set +e
+          {
+            ls -l plugins/RuppimEnchants/build/libs plugins/RuppimCombo/build/libs
+            gh release view plugins-dev >/dev/null 2>&1 || gh release create plugins-dev --prerelease --target "${{ github.sha }}" --title "Ruppim plugins (dev)" --notes "Plugin jars built from the dev branch"
+            gh release upload plugins-dev plugins/RuppimEnchants/build/libs/RuppimEnchants.jar plugins/RuppimCombo/build/libs/RuppimCombo.jar --clobber
+          } > publish.log 2>&1
+          code=$?
+          if [ "$code" -ne 0 ]; then
+            echo "::error title=Publish log::$(head -c 1500 publish.log | sed ':a;N;$!ba;s/\n/%0A/g')"
+          fi
+          exit $code
