@@ -1,6 +1,5 @@
 package cn.nukkit.item.enchantment;
 
-import cn.nukkit.Server;
 import cn.nukkit.entity.Entity;
 import cn.nukkit.event.entity.EntityDamageEvent;
 import cn.nukkit.item.Item;
@@ -17,6 +16,8 @@ import java.util.stream.Collectors;
 public abstract class Enchantment implements Cloneable, EnchantmentID {
 
     public static final Enchantment[] EMPTY_ARRAY = new Enchantment[0];
+
+    public static final int MAX_ALLOWED_LEVEL = 255;
 
     protected final int id;
     protected final Identifier identifier;
@@ -97,8 +98,9 @@ public abstract class Enchantment implements Cloneable, EnchantmentID {
     }
 
     public Enchantment setLevel(int level, boolean safe) {
-        if (!safe && !Server.getInstance().getSettings().player().forcedSafetyEnchant()) {
-            this.level = level;
+        // Ruppim: levels read from items or set by an operator may go up to MAX_ALLOWED_LEVEL
+        if (!safe) {
+            this.level = Math.max(0, Math.min(level, MAX_ALLOWED_LEVEL));
             return this;
         }
 

@@ -223,7 +223,7 @@ public class EntityThrownTrident extends EntitySlenderProjectile {
         if (this.noClip) {
             if (this.canReturnToShooter()) {
                 Entity shooter = this.shootingEntity;
-                double force = 0.05d * (double) loyaltyLevel;
+                double force = Math.min(0.4d, 0.05d * (double) loyaltyLevel);
                 Vector3 vector3 = new Vector3(shooter.x - this.x, shooter.y + shooter.getEyeHeight() - this.y, shooter.z - this.z);
                 this.setPosition(new Vector3(this.x + vector3.x * force, this.y + vector3.y * force, this.z + vector3.z * force));
                 this.setMotion(vector3.multiply(force));
@@ -265,7 +265,9 @@ public class EntityThrownTrident extends EntitySlenderProjectile {
         } else {
             ev = new EntityDamageByChildEntityEvent(this.shootingEntity, this, entity, DamageCause.PROJECTILE, damage);
         }
-        entity.attack(ev);
+        if (entity.attack(ev)) {
+            cn.nukkit.item.enchantment.custom.TeleportArrows.onHit(this, entity);
+        }
         this.hadCollision = true;
         this.onHit();
         this.setCollisionPos(this);

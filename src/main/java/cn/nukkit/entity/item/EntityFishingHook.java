@@ -330,7 +330,7 @@ public class EntityFishingHook extends EntitySlenderProjectile {
         if (rod != null) {
             Enchantment ench = rod.getEnchantment(Enchantment.ID_LURE);
             if (ench != null) {
-                this.waitChance = 120 - (25 * ench.getLevel());
+                this.waitChance = Math.max(20, 120 - (25 * ench.getLevel()));
             }
         }
     }

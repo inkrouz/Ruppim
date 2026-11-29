@@ -32,7 +32,9 @@ public final class CustomEnchantmentDisplayLore implements CustomEnchantmentDisp
         }
 
         for (Enchantment enchantment : customEnchantments) {
-            lore.add(new StringTag("", MARK + "§r§7" + enchantment.getName()));
+            lore.add(new StringTag("", MARK + "§r§7" + enchantment.getName()
+                    + (enchantment.getLevel() > 1 ? " " + (enchantment.getLevel() <= 10
+                    ? Enchantment.getLevelString(enchantment.getLevel()) : enchantment.getLevel()) : "")));
         }
 
         if (lore.size() > 0) {

@@ -116,6 +116,9 @@ public abstract class DefaultPermissions {
         registerPermission(new Permission("nukkit.command.world", "Allows the user to switch world", Permission.DEFAULT_OP), commands);
         registerPermission(new Permission("nukkit.command.world.others", "Allows the user to switch world for other players", Permission.DEFAULT_OP), commands);
         registerPermission(new Permission("nukkit.command.generateworld", "Allows the user to generate new world", Permission.DEFAULT_OP), commands);
+        registerPermission(new Permission("nukkit.command.coords", "Allows the user to show coordinates", Permission.DEFAULT_TRUE), commands);
+        registerPermission(new Permission("nukkit.command.nv", "Allows the user to use night vision", Permission.DEFAULT_TRUE), commands);
+        registerPermission(new Permission("nukkit.command.locate", "Allows the user to locate structures", Permission.DEFAULT_OP), commands);
         registerPermission(new Permission("nukkit.command.seed", "Allows the user to see world's seed", Permission.DEFAULT_OP), commands);
         registerPermission(new Permission("nukkit.command.playsound", "Allows the user to play sounds", Permission.DEFAULT_OP), commands);
         registerPermission(new Permission("nukkit.command.stopsound", "Allows the user to stop sounds", Permission.DEFAULT_OP), commands);

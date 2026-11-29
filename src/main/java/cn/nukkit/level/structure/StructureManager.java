@@ -298,38 +298,14 @@ public final class StructureManager {
         int x = (startChunkX << 4) + 8;
         int z = (startChunkZ << 4) + 8;
         BaseFullChunk saved = this.level.getChunk(startChunkX, startChunkZ, false);
-        int biomeId;
-        if (saved != null && saved.isGenerated()) {
-            biomeId = saved.getBiomeId(8, 8);
-        } else if (this.level.getGenerator() instanceof cn.nukkit.level.generator.Normal normal) {
-            Biome biome = normal.pickBiome(x, z);
-            biomeId = biome.getId();
-        } else {
+        int biomeId = this.biomeAt(saved, x, z);
+        if (biomeId < 0) {
             this.level.populateChunk(startChunkX, startChunkZ);
             return null;
         }
-        String biome = StructureBiomes.javaName(biomeId);
-
-        List<Object[]> valid = new ArrayList<>();
-        int total = 0;
-        for (Object[] entry : set.list) {
-            VanillaStructureData.Structure structure = data.structures.get((String) entry[0]);
-            if (structure != null && structure.biomes.contains(biome)) {
-                valid.add(entry);
-                total += num(entry[1]);
-            }
-        }
-        if (total == 0) {
+        String name = this.pickStructure(data, set, biomeId, random);
+        if (name == null) {
             return NO_PLAN;
-        }
-        int pick = random.nextInt(total);
-        String name = null;
-        for (Object[] entry : valid) {
-            pick -= num(entry[1]);
-            if (pick < 0) {
-                name = (String) entry[0];
-                break;
-            }
         }
         VanillaStructureData.Structure structure = data.structures.get(name);
         List<StructureAssembler.Piece> pieces = new ArrayList<>();
@@ -363,6 +339,108 @@ public final class StructureManager {
         }
         pieces.removeIf(p -> p.template == null);
         return pieces.isEmpty() ? NO_PLAN : Optional.of(new Plan(key, name, pieces, oceanFloor));
+    }
+
+    private int biomeAt(BaseFullChunk saved, int x, int z) {
+        if (saved != null && saved.isGenerated()) {
+            return saved.getBiomeId(8, 8);
+        }
+        if (this.level.getGenerator() instanceof cn.nukkit.level.generator.Normal normal) {
+            return normal.pickBiome(x, z).getId();
+        }
+        if (this.level.getGenerator() instanceof cn.nukkit.level.generator.Nether nether) {
+            return nether.pickBiome(x, z).biome.getId();
+        }
+        return -1;
+    }
+
+    private String pickStructure(VanillaStructureData data, VanillaStructureData.StructureSet set,
+                                 int biomeId, Random random) {
+        String biome = StructureBiomes.javaName(biomeId);
+        List<Object[]> valid = new ArrayList<>();
+        int total = 0;
+        for (Object[] entry : set.list) {
+            VanillaStructureData.Structure structure = data.structures.get((String) entry[0]);
+            if (structure != null && structure.biomes.contains(biome)) {
+                valid.add(entry);
+                total += num(entry[1]);
+            }
+        }
+        if (total == 0) {
+            return null;
+        }
+        int pick = random.nextInt(total);
+        for (Object[] entry : valid) {
+            pick -= num(entry[1]);
+            if (pick < 0) {
+                return (String) entry[0];
+            }
+        }
+        return null;
+    }
+
+    /** Names accepted by /locate structure. A short name also matches its variants. */
+    public static final List<String> NAMES = List.of("village", "village_plains", "village_desert", "village_savanna",
+            "village_taiga", "village_snowy", "pillager_outpost", "ancient_city", "bastion_remnant",
+            "trial_chambers", "trail_ruins", "abandoned_camp", "igloo", "shipwreck", "ocean_ruin",
+            "ruined_portal", "nether_fossil");
+
+    /** @return position of the nearest structure start (y is unused), or null */
+    public cn.nukkit.math.BlockVector3 locate(String wanted, int fromX, int fromZ) {
+        VanillaStructureData data = VanillaStructureData.get();
+        Generator generator = this.level.getGenerator();
+        if (data == null || generator == null
+                || !this.level.getServer().getSettings().world().structures().enable()
+                || !(generator.getName().equals("normal") || generator.getName().equals("nether"))) {
+            return null;
+        }
+        cn.nukkit.math.BlockVector3 best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (VanillaStructureData.StructureSet set : data.sets.values()) {
+            if (set.spacing <= 1 || set.list.stream().noneMatch(e -> matches((String) e[0], wanted))) {
+                continue;
+            }
+            int centerX = Math.floorDiv(fromX >> 4, set.spacing);
+            int centerZ = Math.floorDiv(fromZ >> 4, set.spacing);
+            int lastRing = 40;
+            for (int ring = 0; ring <= lastRing; ring++) {
+                for (int dx = -ring; dx <= ring; dx++) {
+                    for (int dz = -ring; dz <= ring; dz++) {
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) {
+                            continue;
+                        }
+                        int rx = centerX + dx;
+                        int rz = centerZ + dz;
+                        Random random = new Random(this.level.getSeed() + rx * 341873128712L + rz * 132897987541L + set.salt);
+                        int bound = Math.max(1, set.spacing - set.separation);
+                        int startX = rx * set.spacing + random.nextInt(bound);
+                        int startZ = rz * set.spacing + random.nextInt(bound);
+                        if (random.nextDouble() >= set.frequency) {
+                            continue;
+                        }
+                        int x = (startX << 4) + 8;
+                        int z = (startZ << 4) + 8;
+                        double distance = Math.hypot(x - fromX, z - fromZ);
+                        if (distance >= bestDistance || !cn.nukkit.level.WorldBorder.contains(this.level, x, z)) {
+                            continue;
+                        }
+                        String name = this.pickStructure(data, set,
+                                this.biomeAt(this.level.getChunkIfLoaded(startX, startZ), x, z), random);
+                        if (name != null && matches(name, wanted)) {
+                            best = new cn.nukkit.math.BlockVector3(x, 0, z);
+                            bestDistance = distance;
+                            // a closer one can only be in the next two rings
+                            lastRing = Math.min(lastRing, ring + 2);
+                        }
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    private static boolean matches(String structure, String wanted) {
+        return structure.equals(wanted) || structure.startsWith(wanted + "_");
     }
 
     private String pickTemplate(VanillaStructureData data, String prefix, String contains, Random random) {

@@ -59,6 +59,9 @@ public class SimpleCommandMap implements CommandMap {
         this.register("nukkit", new StatusCommand("status"));
         this.register("nukkit", new SummonCommand("summon"));
         this.register("nukkit", new WorldCommand("world"));
+        this.register("nukkit", new cn.nukkit.command.defaults.CoordsCommand("coords"));
+        this.register("nukkit", new cn.nukkit.command.defaults.NightVisionCommand("nv"));
+        this.register("nukkit", new cn.nukkit.command.defaults.LocateCommand("locate"));
         this.register("nukkit", new GenerateWorldCommand("genworld"));
         this.register("nukkit", new WhitelistCommand("whitelist"));
         this.register("nukkit", new GameruleCommand("gamerule"));

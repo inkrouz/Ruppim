@@ -330,18 +330,19 @@ public class Server {
         Registries.ITEM_LEGACY.init();
         Registries.ITEM.init();
         Registries.CREATIVE_ITEM.init();
-        try {
-            cn.nukkit.item.Item drillBook = cn.nukkit.item.Item.get(cn.nukkit.item.Item.ENCHANTED_BOOK);
-            cn.nukkit.nbt.tag.ListTag<cn.nukkit.nbt.tag.CompoundTag> drillList = new cn.nukkit.nbt.tag.ListTag<>();
-            drillList.add(new cn.nukkit.nbt.tag.CompoundTag()
-                    .putString("id", cn.nukkit.item.enchantment.EnchantmentDrill.IDENTIFIER)
-                    .putShort("lvl", 1));
-            drillBook.setNamedTag(new cn.nukkit.nbt.tag.CompoundTag().putList("custom_ench", drillList));
-            new cn.nukkit.item.enchantment.custom.CustomEnchantmentDisplayLore().apply(drillBook,
-                    java.util.List.of(cn.nukkit.item.enchantment.Enchantment.get(cn.nukkit.item.enchantment.EnchantmentDrill.IDENTIFIER)));
-            Registries.CREATIVE_ITEM.register(drillBook);
-        } catch (Exception e) {
-            log.error("Failed to add the Drill enchanted book to the creative inventory", e);
+        for (String customId : new String[]{
+                cn.nukkit.item.enchantment.EnchantmentDrill.IDENTIFIER,
+                cn.nukkit.item.enchantment.EnchantmentMagnet.IDENTIFIER,
+                cn.nukkit.item.enchantment.EnchantmentAutoSmelt.IDENTIFIER,
+                cn.nukkit.item.enchantment.EnchantmentPoison.IDENTIFIER,
+                cn.nukkit.item.enchantment.EnchantmentTeleport.IDENTIFIER}) {
+            try {
+                cn.nukkit.item.Item book = cn.nukkit.item.Item.get(cn.nukkit.item.Item.ENCHANTED_BOOK);
+                book.addEnchantment(cn.nukkit.item.enchantment.Enchantment.get(customId));
+                Registries.CREATIVE_ITEM.register(book);
+            } catch (Exception e) {
+                log.error("Failed to add the enchanted book {} to the creative inventory", customId, e);
+            }
         }
         EnumBiome.values();
         Attribute.init();

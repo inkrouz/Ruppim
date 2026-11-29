@@ -657,7 +657,7 @@ public class Item implements Cloneable, BlockID, ItemID, ProtocolInfo {
             customEnchantmentDisplay.apply(this, customEnchants.getAll().stream()
                     .map(enchant -> Enchantment.get(
                             enchant.getString("id")).setLevel(
-                            enchant.getShort("lvl")))
+                            enchant.getShort("lvl"), false))
                     .toList());
         }
     }

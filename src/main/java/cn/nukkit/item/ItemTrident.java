@@ -120,6 +120,7 @@ public class ItemTrident extends ItemTool {
 
         EntityThrownTrident trident = new EntityThrownTrident(player.chunk, nbt, player);
         trident.setItem(this);
+        cn.nukkit.item.enchantment.custom.TeleportArrows.mark(trident, this);
 
         double p = (double) ticksUsed / 20;
         double f = Math.min((p * p + p * 2) / 3, 1) * 2.5;

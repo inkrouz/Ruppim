@@ -196,6 +196,7 @@ public class ItemCrossbow extends ItemBow {
                         }
                     }
 
+                    cn.nukkit.item.enchantment.custom.TeleportArrows.mark(arrow, this);
                     EntityShootBowEvent entityShootBowEvent = new EntityShootBowEvent(player, this, arrow, 3.5);
                     if (!entityShootBowEvent.call()) {
                         entityShootBowEvent.getProjectile().close();

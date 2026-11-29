@@ -1136,11 +1136,15 @@ public class Level implements ChunkManager, Metadatable {
     @SuppressWarnings("unchecked")
     private cn.nukkit.level.structure.StructureManager structureManager;
 
-    private void tickStructures() {
+    public cn.nukkit.level.structure.StructureManager getStructureManager() {
         if (this.structureManager == null) {
             this.structureManager = new cn.nukkit.level.structure.StructureManager(this);
         }
-        this.structureManager.tick();
+        return this.structureManager;
+    }
+
+    private void tickStructures() {
+        this.getStructureManager().tick();
     }
 
     public void doTick(int currentTick) {
@@ -1308,9 +1312,9 @@ public class Level implements ChunkManager, Metadatable {
         this.chunkPackets.clear();
 
         if (gameRules.isStale()) {
-            GameRulesChangedPacket packet = new GameRulesChangedPacket();
-            packet.gameRulesMap = gameRules.getGameRules();
-            Server.broadcastPacket(players.values().toArray(Player.EMPTY_ARRAY), packet);
+            for (Player player : players.values()) {
+                player.sendGameRules();
+            }
             gameRules.refresh();
         }
     }
@@ -2622,6 +2626,13 @@ public class Level implements ChunkManager, Metadatable {
 
         this.getVibrationManager().callVibrationEvent(new VibrationEvent(player, target.add(0.5, 0.5, 0.5), VanillaVibrationTypes.BLOCK_DESTROY));
 
+        // captured before the tool may break
+        boolean magnet = player != null && item.hasCustomEnchantment(cn.nukkit.item.enchantment.EnchantmentMagnet.IDENTIFIER);
+        if (player != null && !isSilkTouch && item.isPickaxe() && isOre(target)
+                && item.hasCustomEnchantment(cn.nukkit.item.enchantment.EnchantmentAutoSmelt.IDENTIFIER)) {
+            drops = smelt(drops);
+        }
+
         item.useOn(target);
         if (item.isTool() && item.getDamage() >= item.getMaxDurability()) {
             this.addSoundToViewers(target, cn.nukkit.level.Sound.RANDOM_BREAK);
@@ -2645,12 +2656,39 @@ public class Level implements ChunkManager, Metadatable {
 
             for (Item drop : drops) {
                 if (drop.getCount() > 0) {
-                    this.dropItem(vector.add(0.5, 0.5, 0.5), drop);
+                    if (magnet) {
+                        // what does not fit stays on the ground
+                        for (Item rest : player.getInventory().addItem(drop.clone())) {
+                            this.dropItem(vector.add(0.5, 0.5, 0.5), rest);
+                        }
+                    } else {
+                        this.dropItem(vector.add(0.5, 0.5, 0.5), drop);
+                    }
                 }
             }
         }
 
         return item;
+    }
+
+    private static boolean isOre(Block block) {
+        String name = block.getClass().getSimpleName();
+        return name.contains("Ore") || name.contains("AncientDebris");
+    }
+
+    private static Item[] smelt(Item[] drops) {
+        Item[] result = new Item[drops.length];
+        for (int i = 0; i < drops.length; i++) {
+            var recipe = cn.nukkit.registry.Registries.RECIPE.matchFurnaceRecipe(drops[i]);
+            if (recipe == null) {
+                result[i] = drops[i];
+            } else {
+                Item smelted = recipe.getResult().clone();
+                smelted.setCount(drops[i].getCount());
+                result[i] = smelted;
+            }
+        }
+        return result;
     }
 
     private static final ThreadLocal<Boolean> DRILL_ACTIVE = ThreadLocal.withInitial(() -> false);

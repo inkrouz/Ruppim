@@ -62,6 +62,9 @@ public class EnchantCommand extends VanillaCommand {
                 String str = list.getResult(1);
                 enchantment = Enchantment.get(str);
                 if (enchantment == null) {
+                    enchantment = Enchantment.get("ruppim:" + str);
+                }
+                if (enchantment == null) {
                     log.addError("commands.enchant.notFound", String.valueOf(str)).output();
                     return 0;
                 }
@@ -77,6 +80,14 @@ public class EnchantCommand extends VanillaCommand {
                 return 0;
             }
         }
+        if (enchantLevel > Enchantment.MAX_ALLOWED_LEVEL) {
+            log.addMessage("§cМаксимальный уровень чар: 255").output();
+            return 0;
+        }
+        if (enchantLevel > enchantment.getMaxLevel() && !sender.isOp()) {
+            log.addMessage("§cУровень выше обычного может ставить только оператор").output();
+            return 0;
+        }
         int success = 0;
         for (Entity entity : entities) {
             Player player = (Player) entity;
@@ -84,6 +95,12 @@ public class EnchantCommand extends VanillaCommand {
             Item item = player.getInventory().getItemInHand();
             if (item.getId() == 0) {
                 log.addError("commands.enchant.noItem").output();
+                continue;
+            }
+            boolean custom = enchantment.getId() == Enchantment.CUSTOM_ENCHANTMENT_ID;
+            if (custom && item.getId() != ItemID.BOOK && item.getId() != ItemID.ENCHANTED_BOOK
+                    && !enchantment.canEnchant(item)) {
+                log.addMessage("§cЭти чары нельзя наложить на этот предмет").output();
                 continue;
             }
             if (item.getId() != ItemID.BOOK) {

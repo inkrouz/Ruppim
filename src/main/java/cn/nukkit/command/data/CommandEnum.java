@@ -28,7 +28,8 @@ public class CommandEnum {
             .keySet()
             .stream()
             .map(Identifier::toString)
-            .map(name -> name.startsWith(Identifier.DEFAULT_NAMESPACE) ? name.substring(10) : name)
+            .map(name -> name.startsWith(Identifier.DEFAULT_NAMESPACE) ? name.substring(10)
+                    : name.startsWith("ruppim:") ? name.substring(7) : name)
             .toList());
     public static final CommandEnum ENUM_BLOCK = new CommandEnum("Block", Collections.emptyList());
     public static final CommandEnum ENUM_ITEM = new CommandEnum("Item", Collections.emptyList());

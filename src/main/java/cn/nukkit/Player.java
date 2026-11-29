@@ -2160,7 +2160,7 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
 
         Enchantment frostWalker = boots.getEnchantment(Enchantment.ID_FROST_WALKER);
         if (frostWalker != null && frostWalker.getLevel() > 0 && !this.isSpectator() && this.y >= this.level.getMinBlockY() && this.y <= this.level.getMaxBlockY()) {
-            int radius = 2 + frostWalker.getLevel();
+            int radius = 2 + Math.min(frostWalker.getLevel(), 6);
             for (int coordX = this.getFloorX() - radius; coordX < this.getFloorX() + radius + 1; coordX++) {
                 for (int coordZ = this.getFloorZ() - radius; coordZ < this.getFloorZ() + radius + 1; coordZ++) {
                     Block up = level.getBlock(coordX, this.getFloorY(), coordZ);
@@ -2353,6 +2353,12 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
             this.entityBaseTick(tickDiff);
 
             this.checkWorldBorder();
+
+            // /nv stays active after death or milk
+            if (this.spawned && this.isAlive() && currentTick % 40 == 0 && this.namedTag.getBoolean("ruppimNightVision")
+                    && !this.hasEffect(cn.nukkit.entity.effect.EffectType.NIGHT_VISION)) {
+                this.applyEndlessNightVision();
+            }
 
             if (this.server.getDifficulty() == Difficulty.PEACEFUL && this.level.getGameRules().getBoolean(GameRule.NATURAL_REGENERATION)) {
                 if (this.getHealth() < this.getMaxHealth() && this.age % 20 == 0) {
@@ -3088,9 +3094,7 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
 
             this.adventureSettings.update();
 
-            GameRulesChangedPacket gameRulesPK = new GameRulesChangedPacket();
-            gameRulesPK.gameRulesMap = level.getGameRules().getGameRules();
-            this.dataPacket(gameRulesPK);
+            this.sendGameRules();
 
             this.server.sendFullPlayerListData(this);
             this.sendAttributes();
@@ -4737,12 +4741,38 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
         }
         for (Map.Entry<Integer, Item> entry : new HashMap<>(this.inventory.getContents()).entrySet()) {
             Item item = entry.getValue();
-            if (item.hasCustomEnchantment(cn.nukkit.item.enchantment.EnchantmentDrill.IDENTIFIER)) {
-                new cn.nukkit.item.enchantment.custom.CustomEnchantmentDisplayLore().apply(item,
-                        List.of(cn.nukkit.item.enchantment.Enchantment.get(cn.nukkit.item.enchantment.EnchantmentDrill.IDENTIFIER)));
+            if (!item.hasCompoundTag() || !item.getNamedTag().contains("custom_ench")) {
+                continue;
+            }
+            List<cn.nukkit.item.enchantment.Enchantment> custom = Arrays.stream(item.getEnchantments())
+                    .filter(e -> e.getId() == cn.nukkit.item.enchantment.Enchantment.CUSTOM_ENCHANTMENT_ID)
+                    .toList();
+            if (!custom.isEmpty()) {
+                new cn.nukkit.item.enchantment.custom.CustomEnchantmentDisplayLore().apply(item, custom);
                 this.inventory.setItem(entry.getKey(), item, false);
             }
         }
+    }
+
+    /** Sends the game rules of the level with the personal /coords setting applied. */
+    public void sendGameRules() {
+        Map<cn.nukkit.level.GameRule, cn.nukkit.level.GameRules.Value> rules =
+                new LinkedHashMap<>(this.level.getGameRules().getGameRules());
+        if (this.namedTag != null && this.namedTag.getBoolean("ruppimCoords")) {
+            rules.put(cn.nukkit.level.GameRule.SHOW_COORDINATES,
+                    new cn.nukkit.level.GameRules.Value<>(cn.nukkit.level.GameRules.Type.BOOLEAN, true));
+        }
+        GameRulesChangedPacket packet = new GameRulesChangedPacket();
+        packet.gameRulesMap = rules;
+        this.dataPacket(packet);
+    }
+
+    public void applyEndlessNightVision() {
+        cn.nukkit.entity.effect.Effect effect =
+                cn.nukkit.entity.effect.Effect.get(cn.nukkit.entity.effect.EffectType.NIGHT_VISION);
+        effect.setDuration(Integer.MAX_VALUE);
+        effect.setVisible(false);
+        this.addEffect(effect);
     }
 
     private Location lastInsideBorder;
@@ -5382,9 +5412,7 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
         level.sendWeather(this);
 
         // Update game rules
-        GameRulesChangedPacket packet = new GameRulesChangedPacket();
-        packet.gameRulesMap = level.getGameRules().getGameRules();
-        this.dataPacket(packet);
+        this.sendGameRules();
 
         // Reset sleeping timer
         this.timeSinceRest = 0;

@@ -89,6 +89,10 @@ public class EnchantmentRegistry implements IRegistry<Identifier, Enchantment, E
         register(new EnchantmentMaceDensity());
         register(new EnchantmentMaceBreach());
         registerCustom(new cn.nukkit.item.enchantment.EnchantmentDrill(), false);
+        registerCustom(new cn.nukkit.item.enchantment.EnchantmentMagnet(), false);
+        registerCustom(new cn.nukkit.item.enchantment.EnchantmentAutoSmelt(), false);
+        registerCustom(new cn.nukkit.item.enchantment.EnchantmentPoison(), false);
+        registerCustom(new cn.nukkit.item.enchantment.EnchantmentTeleport(), false);
     }
 
     @Override
@@ -172,7 +176,8 @@ public class EnchantmentRegistry implements IRegistry<Identifier, Enchantment, E
 
     @Override
     public Enchantment get(Identifier key) {
-        return IDENTIFIER_TO_ENCHANTMENT.get(key).clone();
+        Enchantment enchantment = IDENTIFIER_TO_ENCHANTMENT.get(key);
+        return enchantment == null ? null : enchantment.clone();
     }
 
     public Enchantment get(int id) {
