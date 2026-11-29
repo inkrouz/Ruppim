@@ -64,7 +64,7 @@ public final class StructureManager {
         }
 
         boolean touches(int chunkX, int chunkZ) {
-            int margin = this.structure.equals("ancient_city") ? CAVERN_MARGIN : 0;
+            int margin = this.structure.equals("ancient_city") ? CAVERN_MARGIN + 8 : 0;
             return x1 - margin <= (chunkX << 4) + 15 && x2 + margin >= chunkX << 4
                     && z1 - margin <= (chunkZ << 4) + 15 && z2 + margin >= chunkZ << 4;
         }
@@ -301,8 +301,9 @@ public final class StructureManager {
     private static final int CAVERN_MARGIN = 12;
 
     /**
-     * Vanilla ancient cities stand in a huge cave. The generator has no such cave, so it is dug here,
-     * before the pieces are placed: everything above the street level, around every piece.
+     * Vanilla ancient cities stand in a huge deep dark cave. The generator has no such cave, so it is dug here
+     * before the pieces are placed. The shape is computed in C++ (see RuppimNative): ragged walls, a roof with
+     * stalactites, a deepslate floor with sculk patches (sensors, catalysts, shriekers) and small lava pools.
      */
     private boolean carveCavern(BaseFullChunk chunk, Plan plan) {
         // street level: the height most pieces stand on
@@ -311,35 +312,88 @@ public final class StructureManager {
             levels.merge(piece.y, 1, Integer::sum);
         }
         int floor = Collections.max(levels.entrySet(), Map.Entry.comparingByValue()).getKey();
-        int minX = chunk.getX() << 4;
-        int minZ = chunk.getZ() << 4;
+        int[] boxes = new int[plan.pieces.size() * 5];
+        for (int i = 0; i < plan.pieces.size(); i++) {
+            StructureAssembler.Piece piece = plan.pieces.get(i);
+            boxes[i * 5] = piece.x;
+            boxes[i * 5 + 1] = piece.z;
+            boxes[i * 5 + 2] = piece.sizeX();
+            boxes[i * 5 + 3] = piece.sizeZ();
+            boxes[i * 5 + 4] = Math.max(piece.y + piece.template.s[1] + 3, floor + 18);
+        }
+        int[] ceil = new int[256];
+        byte[] decor = new byte[256];
+        byte[] shell = new byte[256];
+        long seed = this.level.getSeed() ^ 0x5CA1AB1EL;
+        cn.nukkit.nativecore.RuppimNative.cavern(seed, chunk.getX(), chunk.getZ(), floor, CAVERN_MARGIN,
+                boxes, ceil, decor, shell);
+
+        int minY = this.level.getMinBlockY();
+        int maxY = this.level.getMaxBlockY();
         boolean changed = false;
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
-                int wx = minX + x;
-                int wz = minZ + z;
-                int ceiling = floor;
-                for (StructureAssembler.Piece piece : plan.pieces) {
-                    int dx = Math.max(0, Math.max(piece.x - wx, wx - (piece.x + piece.sizeX() - 1)));
-                    int dz = Math.max(0, Math.max(piece.z - wz, wz - (piece.z + piece.sizeZ() - 1)));
-                    double distance = Math.sqrt(dx * dx + dz * dz);
-                    if (distance <= CAVERN_MARGIN) {
-                        int top = Math.max(piece.y + piece.template.s[1] + 3, floor + 18);
-                        // the roof goes down towards the walls of the cave
-                        ceiling = Math.max(ceiling, top - (int) (distance * distance / 9));
+                int idx = x << 4 | z;
+                int top = Math.min(ceil[idx], maxY - 3);
+                if (top >= 0) {
+                    // dig the air
+                    for (int y = floor; y <= top; y++) {
+                        int id = chunk.getBlockId(x, y, z, 0);
+                        if (id != BlockID.AIR && id != BlockID.BEDROCK) {
+                            BlockEntity old = chunk.getTile(x, y, z);
+                            if (old != null) {
+                                old.close();
+                            }
+                            chunk.setFullBlockId(x, y, z, 0, 0);
+                            chunk.setFullBlockId(x, y, z, 1, 0);
+                            changed = true;
+                        }
                     }
-                }
-                for (int y = floor + 1; y <= ceiling; y++) {
-                    int id = chunk.getBlockId(x, y, z, 0);
-                    if (id != BlockID.AIR && id != BlockID.BEDROCK) {
-                        chunk.setFullBlockId(x, y, z, 0, 0);
-                        chunk.setFullBlockId(x, y, z, 1, 0);
-                        changed = true;
+                    // the roof and the floor are deepslate
+                    for (int y = top + 1; y <= top + 2 && y < maxY; y++) {
+                        if (this.isRock(chunk.getBlockId(x, y, z, 0))) {
+                            chunk.setBlock(x, y, z, BlockID.DEEPSLATE);
+                            changed = true;
+                        }
+                    }
+                    byte kind = decor[idx];
+                    if (kind == 9 || floor - 2 <= minY) {
+                        continue; // inside a building: the piece brings its own floor
+                    }
+                    int ground = floor - 1;
+                    switch (kind) {
+                        case 1, 2, 3, 4 -> chunk.setBlock(x, ground, z, BlockID.SCULK);
+                        case 5 -> {
+                            chunk.setBlock(x, ground, z, BlockID.STILL_LAVA);
+                            chunk.setBlock(x, ground - 1, z, BlockID.DEEPSLATE);
+                        }
+                        default -> chunk.setBlock(x, ground, z, BlockID.DEEPSLATE);
+                    }
+                    switch (kind) {
+                        case 2 -> chunk.setBlock(x, floor, z, BlockID.SCULK_SENSOR);
+                        case 3 -> chunk.setBlock(x, floor, z, BlockID.SCULK_CATALYST);
+                        case 4 -> chunk.setBlock(x, floor, z, BlockID.SCULK_SHRIEKER);
+                        default -> {
+                        }
+                    }
+                    changed = true;
+                } else if (shell[idx] != 0) {
+                    // rock around the cave turns into deepslate as well
+                    for (int y = floor - 2; y <= floor + 22 && y < maxY; y++) {
+                        if (y > minY && this.isRock(chunk.getBlockId(x, y, z, 0))) {
+                            chunk.setBlock(x, y, z, BlockID.DEEPSLATE);
+                            changed = true;
+                        }
                     }
                 }
             }
         }
         return changed;
+    }
+
+    private boolean isRock(int id) {
+        return id == BlockID.STONE || id == BlockID.DIRT || id == BlockID.GRAVEL || id == BlockID.TUFF
+                || id == BlockID.GRASS_BLOCK || id == BlockID.SAND || id == BlockID.SANDSTONE;
     }
 
     private boolean intersects(StructureAssembler.Piece p, int cx, int cz) {

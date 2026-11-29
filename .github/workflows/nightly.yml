@@ -25,6 +25,9 @@ jobs:
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x ./gradlew
 
+      - name: Build native core (C++)
+        run: bash native/build.sh || echo "Native core skipped, the Java fallback is used"
+
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
         with:

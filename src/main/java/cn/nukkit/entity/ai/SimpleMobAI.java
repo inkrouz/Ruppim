@@ -20,13 +20,23 @@ import cn.nukkit.math.Vector3;
 import cn.nukkit.nbt.tag.CompoundTag;
 import cn.nukkit.network.protocol.EntityEventPacket;
 
+import cn.nukkit.level.Sound;
+import cn.nukkit.nativecore.RuppimNative;
+
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Lightweight mob AI: wandering, fleeing, chasing, melee and ranged attacks.
- * There is no pathfinding. Disable with -Druppim.mobai=false
+ * Mob AI: wandering, fleeing, chasing, melee and ranged attacks.
+ * Hostile mobs react to a new target after a short delay, wind up their blows, remember where they saw the
+ * target and walk around obstacles with an A* path computed off the main thread (C++ when available).
+ * The Warden hears vibrations instead of seeing: it listens, gets agitated, roars and only then attacks.
+ * Disable with -Druppim.mobai=false
  */
 public class SimpleMobAI {
 
@@ -71,7 +81,8 @@ public class SimpleMobAI {
         melee(Temper.HOSTILE, 9, 0.19, EntityRavager.class);
         melee(Temper.HOSTILE, 1, 0.2, EntitySilverfish.class, EntityEndermite.class);
         melee(Temper.HOSTILE, 4, 0.2, EntityCreaking.class);
-        add(Move.GROUND, Temper.HOSTILE, Attack.MELEE, null, 16, 0.21, 24, 22, EntityWarden.class);
+        // the Warden is never hostile by itself: it gets angry through noise (see senseWarden)
+        add(Move.GROUND, Temper.NEUTRAL, Attack.MELEE, null, 16, 0.21, 24, 22, EntityWarden.class);
         melee(Temper.NEUTRAL, 5, 0.22, EntityZombiePigman.class, EntityEnderman.class);
         melee(Temper.NEUTRAL, 3, 0.22, EntityWolf.class, EntityBee.class, EntityPolarBear.class,
                 EntityPanda.class, EntityGoat.class);
@@ -126,6 +137,46 @@ public class SimpleMobAI {
     private double dirZ;
     private boolean jump;
 
+    // reaction, memory, obstacles
+    private int reactUntil;
+    private int windupAt;
+    private int lastSeen;
+    private boolean targetVisible;
+    private int stuck;
+    private double prevX;
+    private double prevZ;
+    private int strafe = 1;
+    private int nextStrafe;
+
+    // pathfinding
+    private record PathResult(int[] cells, int ox, int oy, int oz) {
+    }
+
+    private static final ExecutorService PATHS = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "Ruppim-Paths");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private static int snapshotTick;
+    private static int snapshotsLeft;
+
+    private Future<PathResult> pending;
+    private int[] path;
+    private int pathIndex;
+    private int pathAge;
+    private int pathOx;
+    private int pathOy;
+    private int pathOz;
+    private int nextPath;
+
+    // Warden
+    private final Map<Player, Double> anger = new HashMap<>();
+    private final Map<Player, double[]> lastPos = new HashMap<>();
+    private boolean roared;
+    private int nextSound;
+    private int sonicAt;
+    private int nextSonic;
+
     public SimpleMobAI(EntityCreature mob) {
         this.mob = mob;
         this.profile = PROFILES.get(mob.getClass());
@@ -146,6 +197,9 @@ public class SimpleMobAI {
         if (!active) {
             return;
         }
+        if (mob instanceof EntityWarden) {
+            senseWarden(now);
+        }
         if (target != null && (!isValidTarget(target) || mob.distanceSquared(target) > square(profile.range() + 4))) {
             target = null;
         }
@@ -158,6 +212,8 @@ public class SimpleMobAI {
             speed = chase(now);
         } else {
             fuse = 0;
+            windupAt = 0;
+            path = null;
             wander(now);
             if (now < fleeUntil) {
                 speed *= 2;
@@ -255,6 +311,10 @@ public class SimpleMobAI {
                 } else if (isValidTarget(event.getDamager())) {
                     aggressor = event.getDamager();
                     aggressorUntil = now + 400;
+                    reactUntil = 0;
+                    if (mob instanceof EntityWarden && aggressor instanceof Player player) {
+                        anger.put(player, 150.0);
+                    }
                     target = aggressor;
                     nextSearch = now + 10;
                 }
@@ -292,7 +352,20 @@ public class SimpleMobAI {
         } else {
             aggressor = null;
         }
+        // keeps hunting the last seen target for a while, also when it hid behind something
+        if (closest == null && target != null && profile.temper() == Temper.HOSTILE && isValidTarget(target)
+                && now - lastSeen < 100 && mob.distanceSquared(target) <= square(profile.range() + 4)) {
+            closest = target;
+        }
+        // a new target is noticed with a short delay instead of an instant attack
+        if (closest != null && target == null && closest != aggressor && profile.temper() == Temper.HOSTILE) {
+            reactUntil = now + ThreadLocalRandom.current().nextInt(8, 17);
+        }
         target = closest;
+        targetVisible = target != null && canSee(target);
+        if (targetVisible) {
+            lastSeen = now;
+        }
     }
 
     private boolean isValidTarget(Entity entity) {
@@ -313,6 +386,16 @@ public class SimpleMobAI {
         double flat = Math.max(Math.sqrt(dx * dx + dz * dz), 0.001);
         face(dx, dz);
 
+        boolean knockedNow = now < knockedUntil;
+        double moved = Math.hypot(mob.x - prevX, mob.z - prevZ);
+        prevX = mob.x;
+        prevZ = mob.z;
+
+        if (now < reactUntil) {
+            dirX = dirZ = 0; // the mob has noticed the target but has not decided yet
+            return profile.speed();
+        }
+
         boolean ranged = profile.attack() == Attack.SHOOT || profile.attack() == Attack.FANGS
                 || profile.attack() == Attack.BEAM;
         double reach = 1.1 + (mob.getWidth() + target.getWidth()) / 2;
@@ -323,6 +406,42 @@ public class SimpleMobAI {
             dirZ = dz / flat;
         } else {
             dirX = dirZ = 0;
+        }
+
+        if (profile.move() == Move.GROUND) {
+            if (flat > stop + 0.5 && moved < 0.03 && !knockedNow) {
+                stuck++;
+            } else {
+                stuck = Math.max(0, stuck - 2);
+            }
+            pollPath();
+            if (stuck > 5 || (!targetVisible && flat > 3)) {
+                requestPath(now);
+            }
+            if (targetVisible && stuck == 0 && flat < 5) {
+                path = null;
+            }
+            if (flat > stop && followPath()) {
+                // dirX, dirZ and jump are set by the path
+                stuck = Math.min(stuck, 5);
+            } else if (ranged && targetVisible) {
+                // archers keep their distance and strafe
+                if (flat < profile.range() * 0.3) {
+                    dirX = -dx / flat;
+                    dirZ = -dz / flat;
+                } else if (flat <= profile.range() * 0.6) {
+                    if (now >= nextStrafe) {
+                        strafe = -strafe;
+                        nextStrafe = now + ThreadLocalRandom.current().nextInt(30, 80);
+                    }
+                    dirX = -dz / flat * strafe * 0.6;
+                    dirZ = dx / flat * strafe * 0.6;
+                }
+            }
+        }
+
+        if (mob instanceof EntityWarden && wardenSonic(now, flat, dx, dy, dz)) {
+            return 0;
         }
         // Ranged fliers keep some height over the target
         double heightGoal = ranged && profile.move() == Move.FLY ? dy + 4 : dy;
@@ -345,10 +464,17 @@ public class SimpleMobAI {
         }
 
         if (now >= nextAttack) {
-            if (!ranged && flat <= reach && Math.abs(dy) < 2) {
-                nextAttack = now + profile.cooldown();
+            if (windupAt > 0) {
+                if (now >= windupAt) {
+                    windupAt = 0;
+                    nextAttack = now + profile.cooldown();
+                    if (flat <= reach * 1.4 && Math.abs(dy) < 2.5) {
+                        hurt(target, profile.damage());
+                    }
+                }
+            } else if (!ranged && flat <= reach && Math.abs(dy) < 2) {
+                windupAt = now + 5; // the blow lands a moment after the swing starts
                 swing();
-                hurt(target, profile.damage());
             } else if (ranged && mob.distanceSquared(target) <= square(profile.range()) && canSee(target)) {
                 nextAttack = now + profile.cooldown();
                 swing();
@@ -367,6 +493,202 @@ public class SimpleMobAI {
             }
         }
         return profile.speed();
+    }
+
+    private void pollPath() {
+        if (pending == null || !pending.isDone()) {
+            return;
+        }
+        try {
+            PathResult result = pending.get();
+            if (result != null) {
+                path = result.cells();
+                pathIndex = 0;
+                pathAge = 0;
+                pathOx = result.ox();
+                pathOy = result.oy();
+                pathOz = result.oz();
+            }
+        } catch (Exception ignored) {
+            // no path
+        }
+        pending = null;
+    }
+
+    private void requestPath(int now) {
+        if (pending != null || now < nextPath || target == null) {
+            return;
+        }
+        if (snapshotTick != now) {
+            snapshotTick = now;
+            snapshotsLeft = 2;
+        }
+        if (snapshotsLeft <= 0) {
+            return;
+        }
+        snapshotsLeft--;
+        nextPath = now + 20;
+
+        final int w = 33;
+        final int h = 16;
+        final int d = 33;
+        final int ox = mob.getFloorX() - 16;
+        final int oy = mob.getFloorY() - 6;
+        final int oz = mob.getFloorZ() - 16;
+        byte[] solid = new byte[w * h * d];
+        for (int y = 0; y < h; y++) {
+            for (int z = 0; z < d; z++) {
+                for (int x = 0; x < w; x++) {
+                    int wx = ox + x;
+                    int wz = oz + z;
+                    int wy = oy + y;
+                    int index = (y * d + z) * w + x;
+                    if (!mob.level.isChunkLoaded(wx >> 4, wz >> 4)) {
+                        solid[index] = 1;
+                        continue;
+                    }
+                    Block block = mob.level.getBlock(wx, wy, wz);
+                    if (block instanceof BlockLava || block.getId() == Block.FIRE || block.getId() == Block.CACTUS) {
+                        solid[index] = 2; // cannot be entered and is not a floor
+                    } else if (block.isSolid()) {
+                        solid[index] = 1;
+                    }
+                }
+            }
+        }
+        final int gx = Math.max(0, Math.min(w - 1, NukkitMath.floorDouble(target.x) - ox));
+        final int gy = Math.max(1, Math.min(h - 2, NukkitMath.floorDouble(target.y) - oy));
+        final int gz = Math.max(0, Math.min(d - 1, NukkitMath.floorDouble(target.z) - oz));
+        final int height = Math.max(1, Math.min(3, (int) Math.ceil(mob.getHeight())));
+        pending = PATHS.submit(() -> {
+            int[] out = new int[3 * 48];
+            int count = RuppimNative.findPath(solid, w, h, d, 16, 6, 16, gx, gy, gz, height, out);
+            return count <= 0 ? null : new PathResult(Arrays.copyOf(out, count * 3), ox, oy, oz);
+        });
+    }
+
+    /** Walks to the next cell of the path. @return false when there is no path to follow */
+    private boolean followPath() {
+        if (path == null) {
+            return false;
+        }
+        if (++pathAge > 100) {
+            path = null;
+            return false;
+        }
+        double ddx;
+        double ddz;
+        double flat;
+        double wy;
+        do {
+            if (pathIndex * 3 >= path.length) {
+                path = null;
+                return false;
+            }
+            double wx = pathOx + path[pathIndex * 3] + 0.5;
+            wy = pathOy + path[pathIndex * 3 + 1];
+            double wz = pathOz + path[pathIndex * 3 + 2] + 0.5;
+            ddx = wx - mob.x;
+            ddz = wz - mob.z;
+            flat = Math.sqrt(ddx * ddx + ddz * ddz);
+            if (flat < 0.45 && Math.abs(wy - mob.y) < 1.6) {
+                pathIndex++;
+                continue;
+            }
+            break;
+        } while (true);
+        dirX = ddx / Math.max(flat, 0.001);
+        dirZ = ddz / Math.max(flat, 0.001);
+        if (wy > mob.y + 0.5 && mob.onGround) {
+            jump = true;
+        }
+        return true;
+    }
+
+    /** The Warden is blind: it listens. Quiet players are safe, noisy ones make it agitated and finally angry. */
+    private void senseWarden(int now) {
+        anger.keySet().removeIf(p -> !p.isOnline() || p.closed || p.level != mob.level);
+        lastPos.keySet().removeIf(p -> !p.isOnline() || p.closed || p.level != mob.level);
+        anger.replaceAll((p, value) -> Math.max(0, value - 0.12));
+
+        boolean someoneNear = false;
+        for (Player player : mob.level.getPlayers().values()) {
+            if (!isValidTarget(player)) {
+                continue;
+            }
+            double distance = mob.distance(player);
+            double[] last = lastPos.put(player, new double[]{player.x, player.z});
+            double moved = last == null ? 0 : Math.hypot(player.x - last[0], player.z - last[1]);
+            if (distance > 24) {
+                continue;
+            }
+            someoneNear = true;
+            double gain = 0;
+            if (moved > 0.1 && !player.isSneaking()) {
+                gain += distance <= 8 ? 2.5 : distance <= 16 ? 1.2 : 0.4;
+            }
+            if (distance <= 6) {
+                gain += 0.5; // smell
+            }
+            if (gain > 0) {
+                anger.merge(player, gain, (a, b) -> Math.min(150, a + b));
+            }
+        }
+
+        Player angriest = null;
+        double most = 0;
+        for (Map.Entry<Player, Double> entry : anger.entrySet()) {
+            if (entry.getValue() > most && isValidTarget(entry.getKey())) {
+                most = entry.getValue();
+                angriest = entry.getKey();
+            }
+        }
+        if (angriest != null && most >= 40) {
+            if (!roared) {
+                roared = true;
+                reactUntil = now + 40; // the roar: it stands still
+                mob.level.addSound(mob, Sound.MOB_WARDEN_ROAR);
+                face(angriest.x - mob.x, angriest.z - mob.z);
+            }
+            aggressor = angriest;
+            aggressorUntil = now + 60;
+        } else if (angriest != null && most >= 8) {
+            face(angriest.x - mob.x, angriest.z - mob.z);
+            if (now >= nextSound) {
+                mob.level.addSound(mob, most >= 20 ? Sound.MOB_WARDEN_AGITATED : Sound.MOB_WARDEN_LISTENING);
+                nextSound = now + (most >= 20 ? 60 : 80);
+            }
+        } else if (someoneNear && now >= nextSound) {
+            mob.level.addSound(mob, Sound.MOB_WARDEN_SNIFF);
+            nextSound = now + ThreadLocalRandom.current().nextInt(100, 200);
+        }
+        if (most < 20 && now >= aggressorUntil) {
+            roared = false;
+        }
+    }
+
+    /** Sonic boom: charges for a moment, then hits from a distance. @return true while it is busy with it */
+    private boolean wardenSonic(int now, double flat, double dx, double dy, double dz) {
+        if (sonicAt > 0) {
+            dirX = dirZ = 0;
+            if (now >= sonicAt) {
+                sonicAt = 0;
+                nextSonic = now + 100;
+                mob.level.addSound(mob, Sound.MOB_WARDEN_SONIC_BOOM);
+                if (flat <= 17 && target != null && isValidTarget(target)) {
+                    hurt(target, 10);
+                    target.setMotion(new Vector3(dx / flat * 1.2, 0.4, dz / flat * 1.2));
+                }
+            }
+            return true;
+        }
+        if (now >= nextSonic && targetVisible && flat > 3.5 && flat <= 15) {
+            sonicAt = now + 34;
+            mob.level.addSound(mob, Sound.MOB_WARDEN_SONIC_CHARGE);
+            dirX = dirZ = 0;
+            return true;
+        }
+        return false;
     }
 
     private void wander(int now) {
