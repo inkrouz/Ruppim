@@ -25,6 +25,10 @@ public final class CustomAnvilRecipe {
         if (target == null || material == null || target.isNull() || material.isNull()) {
             return null;
         }
+        Result mixed = cn.nukkit.item.MixedPotion.compute(target, material);
+        if (mixed != null) {
+            return mixed;
+        }
         if (material.getId() != Item.ENCHANTED_BOOK || !material.hasCompoundTag() || target.getCount() != 1) {
             return null;
         }

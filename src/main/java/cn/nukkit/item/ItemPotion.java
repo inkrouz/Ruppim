@@ -102,7 +102,15 @@ public class ItemPotion extends Item {
             player.getInventory().addItem(new ItemGlassBottle());
         }
 
-        if (potion != null) {
+        if (MixedPotion.isMixed(this)) {
+            java.util.List<cn.nukkit.entity.effect.Effect> mixed = MixedPotion.effectsOf(this);
+            cn.nukkit.event.potion.PotionApplyEvent apply = new cn.nukkit.event.potion.PotionApplyEvent(PotionType.MIXED, mixed, player);
+            if (apply.call()) {
+                for (cn.nukkit.entity.effect.Effect effect : apply.getApplyEffects()) {
+                    player.addEffect(effect);
+                }
+            }
+        } else if (potion != null) {
             potion.applyEffects(player, false, 1);
         }
         return true;

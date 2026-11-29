@@ -21,7 +21,9 @@ import java.util.Properties;
  */
 public final class PotionVariants {
 
-    public static final int COUNT = 47;
+    public static final int COUNT = 48;
+    /** aux of the potion mixed in the anvil */
+    public static final int MIXED_AUX = 47;
     public static final String PREFIX = "ruppim:potion_";
 
     private static String mode;
@@ -109,7 +111,7 @@ public final class PotionVariants {
         };
     }
 
-    private static String effectName(int id) {
+    static String effectName(int id) {
         return switch (id) {
             case 1 -> "Скорость";
             case 2 -> "Замедление";
@@ -163,7 +165,7 @@ public final class PotionVariants {
         };
     }
 
-    private static String roman(int level) {
+    static String roman(int level) {
         return switch (level) {
             case 2 -> " II";
             case 3 -> " III";
@@ -173,7 +175,7 @@ public final class PotionVariants {
         };
     }
 
-    private static String time(int ticks) {
+    static String time(int ticks) {
         int sec = Math.max(0, ticks / 20);
         return (sec / 60) + ":" + String.format("%02d", sec % 60);
     }
@@ -185,7 +187,9 @@ public final class PotionVariants {
         String prefix = splash ? "Взрывное " : lingering ? "Туманное " : "";
 
         String title;
-        if (aux == 0) {
+        if (aux == MIXED_AUX) {
+            title = "Смешанное зелье";
+        } else if (aux == 0) {
             title = splash ? "Взрывная бутылка с водой" : lingering ? "Туманная бутылка с водой" : "Бутылка с водой";
         } else if (aux == 1 || aux == 2) {
             title = (prefix.isEmpty() ? "Невзрачное" : prefix + "невзрачное") + " зелье" + (aux == 2 ? " (длинное)" : "");

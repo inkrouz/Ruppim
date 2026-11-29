@@ -105,6 +105,9 @@ public record PotionType(String name, String stringId, int id, int level, Potion
     public static final PotionType OOZING = new PotionType("Oozing", "minecraft:oozing", 45, PotionEffects.EMPTY);
     public static final PotionType INFESTED = new PotionType("Infested", "minecraft:infested", 46, PotionEffects.EMPTY);
 
+    /** Ruppim: potion made in the anvil from several potions, its effects are stored in the item NBT. */
+    public static final PotionType MIXED = new PotionType("Mixed", "ruppim:mixed", 47, PotionEffects.EMPTY);
+
     public List<Effect> getEffects(boolean splash) {
         return effects.getEffects(splash);
     }

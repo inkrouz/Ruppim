@@ -63,6 +63,7 @@ public class PotionRegistry implements IRegistry<String, PotionType, PotionType>
         register(PotionType.WEAVING);
         register(PotionType.OOZING);
         register(PotionType.INFESTED);
+        register(PotionType.MIXED);
     }
 
     @Override
