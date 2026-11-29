@@ -90,7 +90,6 @@ public abstract class EntityProjectile extends Entity {
         }
 
         if (entity.attack(ev)) {
-            cn.nukkit.item.enchantment.custom.TeleportArrows.onHit(this, entity);
             this.hadCollision = true;
 
             this.onHit();

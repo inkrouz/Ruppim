@@ -122,7 +122,6 @@ public class ItemBow extends ItemTool {
 
         double f = Math.min((p * p + p * 2) / 3, 1) * 2.8;
         EntityShootBowEvent entityShootBowEvent = new EntityShootBowEvent(player, this, new EntityArrow(player.chunk, nbt, player, f == 2), f);
-        cn.nukkit.item.enchantment.custom.TeleportArrows.mark(entityShootBowEvent.getProjectile(), this);
 
         if (f < 0.1 || ticksUsed < 3) {
             entityShootBowEvent.setCancelled();

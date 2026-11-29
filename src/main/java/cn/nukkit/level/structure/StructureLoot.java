@@ -17,6 +17,11 @@ final class StructureLoot {
     }
 
     static void fill(VanillaStructureData data, String table, Inventory inventory, Random random) {
+        fillTable(data, table, inventory, random);
+        StructureLootOverrides.apply(table, inventory, random);
+    }
+
+    private static void fillTable(VanillaStructureData data, String table, Inventory inventory, Random random) {
         JsonObject root = data.loot.get(table);
         if (root == null || !root.has("pools")) {
             return;

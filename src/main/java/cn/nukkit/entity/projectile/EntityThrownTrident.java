@@ -266,7 +266,6 @@ public class EntityThrownTrident extends EntitySlenderProjectile {
             ev = new EntityDamageByChildEntityEvent(this.shootingEntity, this, entity, DamageCause.PROJECTILE, damage);
         }
         if (entity.attack(ev)) {
-            cn.nukkit.item.enchantment.custom.TeleportArrows.onHit(this, entity);
         }
         this.hadCollision = true;
         this.onHit();

@@ -2529,15 +2529,6 @@ public class Level implements ChunkManager, Metadatable {
         }
         Block target = this.getBlock(vector);
 
-        if (player != null && item != null && item.isHoe()
-                && item.hasCustomEnchantment(cn.nukkit.item.enchantment.EnchantmentProtector.IDENTIFIER)
-                && cn.nukkit.item.enchantment.custom.HoeEnchantments.isUnripe(target)) {
-            player.sendTip("§eКультура ещё не выросла");
-            return null;
-        }
-        Block replant = player != null && item != null && item.isHoe()
-                && item.hasCustomEnchantment(cn.nukkit.item.enchantment.EnchantmentFarmer.IDENTIFIER)
-                ? cn.nukkit.item.enchantment.custom.HoeEnchantments.replanted(target) : null;
         Item[] drops;
         int dropExp = target.getDropExp(item);
 
@@ -2634,31 +2625,13 @@ public class Level implements ChunkManager, Metadatable {
 
         target.onBreak(item, player);
 
-        if (replant != null) {
-            // planted for free, the harvest itself stays with the player
-            this.setBlock(target, replant, true, true);
-        }
-
         this.getVibrationManager().callVibrationEvent(new VibrationEvent(player, target.add(0.5, 0.5, 0.5), VanillaVibrationTypes.BLOCK_DESTROY));
-
-        // captured before the tool may break
-        boolean magnet = player != null && item.hasCustomEnchantment(cn.nukkit.item.enchantment.EnchantmentMagnet.IDENTIFIER);
-        if (player != null && !isSilkTouch && item.isPickaxe() && isOre(target)
-                && item.hasCustomEnchantment(cn.nukkit.item.enchantment.EnchantmentAutoSmelt.IDENTIFIER)) {
-            drops = smelt(drops);
-        }
 
         item.useOn(target);
         if (item.isTool() && item.getDamage() >= item.getMaxDurability()) {
             this.addSoundToViewers(target, cn.nukkit.level.Sound.RANDOM_BREAK);
             this.addParticle(new ItemBreakParticle(target, item));
             item = new ItemBlock(Block.get(BlockID.AIR), 0, 0);
-        }
-
-        if (player != null && face != null && !DRILL_ACTIVE.get() && !item.isNull()
-                && (item.isPickaxe() || item.isShovel())
-                && item.hasCustomEnchantment(cn.nukkit.item.enchantment.EnchantmentDrill.IDENTIFIER)) {
-            item = this.useDrill(vector, face, item, player);
         }
 
         if (this.gameRules.getBoolean(GameRule.DO_TILE_DROPS)) {
@@ -2671,95 +2644,11 @@ public class Level implements ChunkManager, Metadatable {
 
             for (Item drop : drops) {
                 if (drop.getCount() > 0) {
-                    if (magnet) {
-                        // what does not fit stays on the ground
-                        for (Item rest : player.getInventory().addItem(drop.clone())) {
-                            this.dropItem(vector.add(0.5, 0.5, 0.5), rest);
-                        }
-                    } else {
-                        this.dropItem(vector.add(0.5, 0.5, 0.5), drop);
-                    }
+                    this.dropItem(vector.add(0.5, 0.5, 0.5), drop);
                 }
             }
         }
 
-        return item;
-    }
-
-    private static boolean isOre(Block block) {
-        String name = block.getClass().getSimpleName();
-        return name.contains("Ore") || name.contains("AncientDebris");
-    }
-
-    private static Item[] smelt(Item[] drops) {
-        Item[] result = new Item[drops.length];
-        for (int i = 0; i < drops.length; i++) {
-            var recipe = cn.nukkit.registry.Registries.RECIPE.matchFurnaceRecipe(drops[i]);
-            if (recipe == null) {
-                result[i] = drops[i];
-            } else {
-                Item smelted = recipe.getResult().clone();
-                smelted.setCount(drops[i].getCount());
-                result[i] = smelted;
-            }
-        }
-        return result;
-    }
-
-    private static final ThreadLocal<Boolean> DRILL_ACTIVE = ThreadLocal.withInitial(() -> false);
-
-    /** "Drill" enchantment: additionally mines a 3x3 area, 2 blocks deep (away from the player). */
-    private Item useDrill(Vector3 center, BlockFace face, Item item, Player player) {
-        DRILL_ACTIVE.set(true);
-        try {
-            int cx = center.getFloorX();
-            int cy = center.getFloorY();
-            int cz = center.getFloorZ();
-            BlockFace inward = face.getOpposite();
-            for (int d = 0; d < 2; d++) {
-                int ox = inward.getXOffset() * d;
-                int oy = inward.getYOffset() * d;
-                int oz = inward.getZOffset() * d;
-                for (int a = -1; a <= 1; a++) {
-                    for (int b = -1; b <= 1; b++) {
-                        if (d == 0 && a == 0 && b == 0) {
-                            continue;
-                        }
-                        Vector3 pos = switch (face.getAxis()) {
-                            case Y -> new Vector3(cx + a + ox, cy + oy, cz + b + oz);
-                            case X -> new Vector3(cx + ox, cy + a + oy, cz + b + oz);
-                            default -> new Vector3(cx + a + ox, cy + b + oy, cz + oz);
-                        };
-                        Block block = this.getBlock(pos);
-                        if (block.getId() == BlockID.AIR || block.getHardness() < 0 || block.canBeFlowedInto()) {
-                            continue;
-                        }
-                        int toolType = block.getToolType();
-                        if (!((item.isPickaxe() && toolType == cn.nukkit.item.ItemTool.TYPE_PICKAXE)
-                                || (item.isShovel() && toolType == cn.nukkit.item.ItemTool.TYPE_SHOVEL))) {
-                            continue;
-                        }
-                        player.lastBreak = -1;
-                        Item result = this.useBreakOn(pos, face, item, player, true);
-                        if (result != null) {
-                            item = result;
-                            if (item.isNull()) {
-                                break;
-                            }
-                        }
-                    }
-                    if (item.isNull()) {
-                        break;
-                    }
-                }
-                if (item.isNull()) {
-                    break;
-                }
-            }
-            player.lastBreak = System.currentTimeMillis();
-        } finally {
-            DRILL_ACTIVE.set(false);
-        }
         return item;
     }
 
