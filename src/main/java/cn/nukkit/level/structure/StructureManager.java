@@ -264,7 +264,7 @@ public final class StructureManager {
         boolean changed = false;
         for (Plan plan : found) {
             if (plan.structure.equals("ancient_city")) {
-                changed |= this.carveCavern(data, chunk, plan);
+                changed |= this.carveCavern(chunk, plan);
             }
             for (StructureAssembler.Piece piece : plan.pieces) {
                 if (!this.intersects(piece, cx, cz)) {
@@ -304,8 +304,13 @@ public final class StructureManager {
      * Vanilla ancient cities stand in a huge cave. The generator has no such cave, so it is dug here,
      * before the pieces are placed: everything above the street level, around every piece.
      */
-    private boolean carveCavern(VanillaStructureData data, BaseFullChunk chunk, Plan plan) {
-        int floor = this.startHeight(data.structures.get(plan.structure), new Random(0));
+    private boolean carveCavern(BaseFullChunk chunk, Plan plan) {
+        // street level: the height most pieces stand on
+        Map<Integer, Integer> levels = new HashMap<>();
+        for (StructureAssembler.Piece piece : plan.pieces) {
+            levels.merge(piece.y, 1, Integer::sum);
+        }
+        int floor = Collections.max(levels.entrySet(), Map.Entry.comparingByValue()).getKey();
         int minX = chunk.getX() << 4;
         int minZ = chunk.getZ() << 4;
         boolean changed = false;
