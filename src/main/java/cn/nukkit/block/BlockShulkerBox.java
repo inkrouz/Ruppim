@@ -119,6 +119,22 @@ public class BlockShulkerBox extends BlockTransparentMeta implements BlockEntity
             if (t.hasName()) {
                 item.setCustomName(t.getName());
             }
+
+            if (t.namedTag.contains("RuppimEnchants")) {
+                CompoundTag saved = t.namedTag.getCompound("RuppimEnchants");
+                CompoundTag nbt = item.hasCompoundTag() ? item.getNamedTag() : new CompoundTag();
+                for (String key : new String[]{"ench", "custom_ench"}) {
+                    if (saved.contains(key)) {
+                        nbt.putList(key, (ListTag<CompoundTag>) saved.getList(key, CompoundTag.class).copy());
+                    }
+                }
+                if (saved.contains("display")) {
+                    CompoundTag display = nbt.contains("display") ? nbt.getCompound("display") : new CompoundTag();
+                    display.putList("Lore", (ListTag<cn.nukkit.nbt.tag.StringTag>) saved.getCompound("display").getList("Lore", cn.nukkit.nbt.tag.StringTag.class).copy());
+                    nbt.putCompound("display", display);
+                }
+                item.setNamedTag(nbt);
+            }
         }
 
         return item;
@@ -140,6 +156,20 @@ public class BlockShulkerBox extends BlockTransparentMeta implements BlockEntity
             if (t.contains("Items")) {
                 nbt.putList(t.getList("Items"));
             }
+        }
+
+        if (t != null && (t.contains("ench") || t.contains("custom_ench"))) {
+            CompoundTag saved = new CompoundTag();
+            for (String key : new String[]{"ench", "custom_ench"}) {
+                if (t.contains(key)) {
+                    saved.putList(key, (ListTag<CompoundTag>) t.getList(key, CompoundTag.class).copy());
+                }
+            }
+            if (t.contains("display") && t.getCompound("display").contains("Lore")) {
+                saved.putCompound("display", new CompoundTag().putList("Lore",
+                        (ListTag<cn.nukkit.nbt.tag.StringTag>) t.getCompound("display").getList("Lore", cn.nukkit.nbt.tag.StringTag.class).copy()));
+            }
+            nbt.putCompound("RuppimEnchants", saved);
         }
 
         BlockEntity.createBlockEntity(BlockEntity.SHULKER_BOX, this.getChunk(), nbt);

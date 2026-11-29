@@ -228,7 +228,8 @@ public abstract class EntityHumanType extends EntityCreature implements Inventor
                 armor.setDamage(armor.getDamage() + Math.max((int) (damage / 4), 1));
             }
 
-            if (armor.getDamage() >= armor.getMaxDurability()) {
+            if (armor.getDamage() >= armor.getMaxDurability()
+ && !(this instanceof cn.nukkit.Player owner && cn.nukkit.event.player.PlayerItemBreakEvent.rescue(owner, armor))) {
                 return Item.get(BlockID.AIR, 0, 0);
             }
         }

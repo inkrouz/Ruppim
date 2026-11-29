@@ -78,7 +78,7 @@ public class ItemFlintSteel extends ItemTool {
 
                     if (!player.isCreative()) {
                         this.useOn(block);
-                        if (this.getDamage() >= DURABILITY_FLINT_STEEL) {
+                        if (this.getDamage() >= DURABILITY_FLINT_STEEL && !cn.nukkit.event.player.PlayerItemBreakEvent.rescue(player, this)) {
                             this.count = 0;
 
                             player.level.addSoundToViewers(player, Sound.RANDOM_BREAK);

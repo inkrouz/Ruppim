@@ -2628,7 +2628,8 @@ public class Level implements ChunkManager, Metadatable {
         this.getVibrationManager().callVibrationEvent(new VibrationEvent(player, target.add(0.5, 0.5, 0.5), VanillaVibrationTypes.BLOCK_DESTROY));
 
         item.useOn(target);
-        if (item.isTool() && item.getDamage() >= item.getMaxDurability()) {
+        if (item.isTool() && item.getDamage() >= item.getMaxDurability()
+ && !cn.nukkit.event.player.PlayerItemBreakEvent.rescue(player, item)) {
             this.addSoundToViewers(target, cn.nukkit.level.Sound.RANDOM_BREAK);
             this.addParticle(new ItemBreakParticle(target, item));
             item = new ItemBlock(Block.get(BlockID.AIR), 0, 0);
@@ -2727,7 +2728,8 @@ public class Level implements ChunkManager, Metadatable {
                     target.onPlayerRightClick(player, item, face, new Vector3(fx, fy, fz));
                 }
                 if ((!player.isSneaking() || player.getInventory().getItemInHand().isNull()) && target.canBeActivated() && target.onActivate(item, player)) {
-                    if (item.isTool() && item.getDamage() >= item.getMaxDurability()) {
+                    if (item.isTool() && item.getDamage() >= item.getMaxDurability()
+ && !cn.nukkit.event.player.PlayerItemBreakEvent.rescue(player, item)) {
                         this.addSoundToViewers(target, cn.nukkit.level.Sound.RANDOM_BREAK);
                         this.addParticle(new ItemBreakParticle(target, item));
                         item = new ItemBlock(Block.get(BlockID.AIR), 0, 0);
@@ -2753,7 +2755,8 @@ public class Level implements ChunkManager, Metadatable {
                 player.getLevel().sendBlocks(new Player[]{player}, new Block[]{target.getLevelBlockAtLayer(1)}, UpdateBlockPacket.FLAG_ALL_PRIORITY, 1);
             }
         } else if (target.canBeActivated() && target.onActivate(item, null)) {
-            if (item.isTool() && item.getDamage() >= item.getMaxDurability()) {
+            if (item.isTool() && item.getDamage() >= item.getMaxDurability()
+ && !cn.nukkit.event.player.PlayerItemBreakEvent.rescue(player, item)) {
                 this.addSoundToViewers(target, cn.nukkit.level.Sound.RANDOM_BREAK);
                 this.addParticle(new ItemBreakParticle(target, item));
                 item = new ItemBlock(Block.get(BlockID.AIR), 0, 0);

@@ -610,7 +610,8 @@ public class InventoryTransactionProcessor extends DataPacketProcessor<Inventory
 
                         if (targetEntity.onInteract(player, item, useItemOnEntityData.clickPos) && (player.isSurvival() || player.isAdventure())) {
                             if (item.isTool()) {
-                                if (item.useOn(targetEntity) && item.getDamage() >= item.getMaxDurability()) {
+                                if (item.useOn(targetEntity) && item.getDamage() >= item.getMaxDurability()
+ && !cn.nukkit.event.player.PlayerItemBreakEvent.rescue(player, item)) {
                                     level.addSoundToViewers(player, Sound.RANDOM_BREAK);
                                     level.addParticle(new ItemBreakParticle(player, item));
                                     item = new ItemBlock(Block.get(BlockID.AIR));
@@ -699,7 +700,8 @@ public class InventoryTransactionProcessor extends DataPacketProcessor<Inventory
                         }
 
                         if (item.isTool() && !handle.isCreative()) {
-                            if (item.useOn(targetEntity) && item.getDamage() >= item.getMaxDurability()) {
+                            if (item.useOn(targetEntity) && item.getDamage() >= item.getMaxDurability()
+ && !cn.nukkit.event.player.PlayerItemBreakEvent.rescue(player, item)) {
                                 level.addSoundToViewers(player, Sound.RANDOM_BREAK);
                                 level.addParticle(new ItemBreakParticle(player, item));
                                 inventory.setItemInHand(Item.get(0));

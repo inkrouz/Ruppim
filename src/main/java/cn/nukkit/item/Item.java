@@ -499,7 +499,7 @@ public class Item implements Cloneable, BlockID, ItemID, ProtocolInfo {
 
         for (CompoundTag entry : this.getNamedTag().getList("ench", CompoundTag.class).getAll()) {
             Enchantment byId = Enchantment.get(id);
-            if (entry.getShort("id") == byId.getId()) {
+            if (byId != null && entry.getShort("id") == byId.getId()) {
                 Enchantment enchantment = Enchantment.get(entry.getShort("id"));
                 if (enchantment != null) {
                     enchantment.setLevel(entry.getShort("lvl"), false);
@@ -654,11 +654,15 @@ public class Item implements Cloneable, BlockID, ItemID, ProtocolInfo {
 
         var customEnchantmentDisplay = Server.getInstance().getCustomEnchantmentDisplay();
         if (customEnchantmentDisplay != null) {
-            customEnchantmentDisplay.apply(this, customEnchants.getAll().stream()
-                    .map(enchant -> Enchantment.get(
-                            enchant.getString("id")).setLevel(
-                            enchant.getShort("lvl"), false))
-                    .toList());
+            // enchantments of a missing plugin are skipped
+            java.util.List<Enchantment> known = new java.util.ArrayList<>();
+            for (CompoundTag entry : customEnchants.getAll()) {
+                Enchantment found = Enchantment.get(entry.getString("id"));
+                if (found != null) {
+                    known.add(found.setLevel(entry.getShort("lvl"), false));
+                }
+            }
+            customEnchantmentDisplay.apply(this, known);
         }
     }
 

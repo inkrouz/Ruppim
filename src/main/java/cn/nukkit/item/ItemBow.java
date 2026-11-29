@@ -148,7 +148,7 @@ public class ItemBow extends ItemTool {
                     Enchantment durability = this.getEnchantment(Enchantment.ID_DURABILITY);
                     if (!(durability != null && durability.getLevel() > 0 && (100 / (durability.getLevel() + 1)) <= Utils.random.nextInt(100))) {
                         this.setDamage(this.getDamage() + 2);
-                        if (this.getDamage() >= getMaxDurability()) {
+                        if (this.getDamage() >= getMaxDurability() && !cn.nukkit.event.player.PlayerItemBreakEvent.rescue(player, this)) {
                             this.count--;
                         }
                         player.getInventory().setItemInHand(this);

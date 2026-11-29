@@ -474,6 +474,8 @@ public class Server {
             this.enablePlugins(PluginLoadOrder.POSTWORLD);
         }
 
+        cn.nukkit.ruppim.ItemCleaner.start(this);
+
         Registries.RECIPE.buildPackets();
 
         EntityProperty.init();

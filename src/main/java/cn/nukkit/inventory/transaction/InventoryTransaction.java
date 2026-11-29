@@ -75,6 +75,13 @@ public class InventoryTransaction {
             return;
         }
 
+        // Ruppim: a hacked client must not balance a transaction with negative amounts
+        if (action.getSourceItem().getCount() < 0 || action.getTargetItem().getCount() < 0) {
+            invalid = true;
+            Server.getInstance().getLogger().debug("Failed to add InventoryAction for " + source.getName() + ": negative amount");
+            return;
+        }
+
         if (action instanceof SlotChangeAction slotChangeAction) {
             Item targetItem = slotChangeAction.getTargetItem();
             Item sourceItem = slotChangeAction.getSourceItem();

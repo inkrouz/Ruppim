@@ -28,7 +28,10 @@ public class EnchantInventory extends FakeBlockUIComponent {
         super.onClose(who);
         if (this.getViewers().isEmpty()) {
             for (int i = 0; i < 2; ++i) {
-                who.getInventory().addItem(this.getItem(i));
+                // what does not fit is dropped instead of being deleted
+                for (cn.nukkit.item.Item rest : who.getInventory().addItem(this.getItem(i))) {
+                    who.getLevel().dropItem(who, rest);
+                }
                 this.clear(i);
             }
         }

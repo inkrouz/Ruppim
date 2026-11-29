@@ -152,6 +152,10 @@ public class WorldSettings extends OkaeriConfig {
 
         private boolean enable = true;
 
+        @CustomKey("spawn-radius")
+        @Comment("В этом радиусе (в блоках) от спавна мира структуры не строятся. 0 = без ограничения")
+        private int spawnRadius = 200;
+
         @CustomKey("protect-player-builds")
         @Comment("Не ставить структуры в чанках, где есть сундуки/печи или постройки игроков")
         private boolean protectPlayerBuilds = true;

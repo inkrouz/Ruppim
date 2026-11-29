@@ -92,7 +92,7 @@ public class ItemCrossbow extends ItemBow {
                     Enchantment durability = this.getEnchantment(Enchantment.ID_DURABILITY);
                     if (!(durability != null && durability.getLevel() > 0 && (100 / (durability.getLevel() + 1)) <= Utils.random.nextInt(100))) {
                         this.setDamage(this.getDamage() + (chargedItem.getId() == ItemID.FIREWORKS ? 3 : 1));
-                        if (this.getDamage() >= DURABILITY_CROSSBOW) {
+                        if (this.getDamage() >= DURABILITY_CROSSBOW && !cn.nukkit.event.player.PlayerItemBreakEvent.rescue(player, this)) {
                             this.count--;
                             player.level.addLevelSoundEvent(player, LevelSoundEventPacket.SOUND_BREAK);
                         }

@@ -446,7 +446,25 @@ public final class StructureManager {
                     "nether_fossils/fossil_" + (1 + random.nextInt(14)), x, z, 33 + random.nextInt(30), false, random));
         }
         pieces.removeIf(p -> p.template == null);
-        return pieces.isEmpty() ? NO_PLAN : Optional.of(new Plan(key, name, pieces, oceanFloor));
+        if (pieces.isEmpty()) {
+            return NO_PLAN;
+        }
+        Plan plan = new Plan(key, name, pieces, oceanFloor);
+        // the whole structure (and the cave of an ancient city) must stay out of the spawn area
+        int margin = name.equals("ancient_city") ? CAVERN_MARGIN + 4 : 0;
+        return this.isNearSpawn(plan.x1 - margin, plan.z1 - margin, plan.x2 + margin, plan.z2 + margin, 0)
+                ? NO_PLAN : Optional.of(plan);
+    }
+
+    private boolean isNearSpawn(int x1, int z1, int x2, int z2, int extra) {
+        int radius = this.level.getServer().getSettings().world().structures().spawnRadius();
+        if (radius <= 0) {
+            return false;
+        }
+        cn.nukkit.level.Position spawn = this.level.getSpawnLocation();
+        double dx = Math.max(0, Math.max(x1 - spawn.x, spawn.x - x2));
+        double dz = Math.max(0, Math.max(z1 - spawn.z, spawn.z - z2));
+        return Math.hypot(dx, dz) < radius + extra;
     }
 
     private int biomeAt(BaseFullChunk saved, int x, int z) {
@@ -535,7 +553,9 @@ public final class StructureManager {
                         int x = (startX << 4) + 8;
                         int z = (startZ << 4) + 8;
                         double distance = Math.hypot(x - fromX, z - fromZ);
-                        if (distance >= bestDistance || !cn.nukkit.level.WorldBorder.contains(this.level, x, z)) {
+                        // large structures reach about 120 blocks from their start
+                        if (distance >= bestDistance || !cn.nukkit.level.WorldBorder.contains(this.level, x, z)
+                                || this.isNearSpawn(x, z, x, z, set.spacing > 20 ? 120 : 20)) {
                             continue;
                         }
                         String name = this.pickStructure(data, set,
