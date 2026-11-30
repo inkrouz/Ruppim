@@ -4169,6 +4169,11 @@ public class Level implements ChunkManager, Metadatable {
                 return false;
             }
 
+            // Ruppim: an unloaded chunk loses its provider and the running population task crashes
+            if (safe && this.chunkPopulationLock.containsKey(index)) {
+                return false;
+            }
+
             if (!this.isChunkLoaded(x, z)) {
                 return true;
             }
