@@ -6,7 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Ruppim: every pair of potion kinds has its own icon for the mixed potion (15 kinds, 105 pairs).
+ * Ruppim: every ordered pair of potion kinds (first potion, second potion) has its own icon for the
+ * mixed potion (15 kinds, 210 icons).
  * A mixed potion with more (or other) kinds keeps the common mixed icon.
  */
 public final class MixIcons {
@@ -38,7 +39,7 @@ public final class MixIcons {
         return identifier.startsWith(PotionVariants.PREFIX + "mix_");
     }
 
-    /** @return {a, b} with a &lt; b if the mixed potion has exactly two known kinds, otherwise null */
+    /** @return {first, second} (in the order of mixing) if the mixed potion has exactly two known kinds, otherwise null */
     public static int[] pairOf(Item item) {
         if (!MixedPotion.isMixed(item) || !item.getNamedTag().contains(MixedPotion.KINDS)) {
             return null;
@@ -56,9 +57,7 @@ public final class MixIcons {
         if (found.size() != 2) {
             return null;
         }
-        int a = Math.min(found.get(0), found.get(1));
-        int b = Math.max(found.get(0), found.get(1));
-        return new int[]{a, b};
+        return new int[]{found.get(0), found.get(1)};
     }
 
     private static int indexOf(String kind) {

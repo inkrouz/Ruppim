@@ -174,7 +174,7 @@ public class RuntimeItemMapping {
     }
 
     /**
-     * Every pair of potion kinds gets its own network item with its own icon. For the server they are the
+     * Every ordered pair of potion kinds (first, second) gets its own network item with its own icon. For the server they are the
      * mixed potion (drinkable potion, aux MIXED_AUX); the kinds stay in the item's NBT.
      */
     private void registerMixVariants(int baseRuntimeId) {
@@ -185,7 +185,10 @@ public class RuntimeItemMapping {
         int next = baseRuntimeId;
         int kinds = MixIcons.KINDS.length;
         for (int a = 0; a < kinds; a++) {
-            for (int b = a + 1; b < kinds; b++) {
+            for (int b = 0; b < kinds; b++) {
+                if (a == b) {
+                    continue;
+                }
                 String identifier = MixIcons.identifier(a, b);
                 int runtimeId = next++;
                 this.runtime2Legacy.put(runtimeId, new LegacyEntry(legacy.getLegacyId(), true, PotionVariants.MIXED_AUX));
