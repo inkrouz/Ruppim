@@ -74,6 +74,10 @@ final class AnvilMenu extends ContainerInventory {
         this.showResult();
     }
 
+    Level level() {
+        return this.level;
+    }
+
     private static Item decoration(String id, String name) {
         Item item = Item.fromString(id);
         item.setNamedTag(new CompoundTag().putByte(DECORATION, 1));
