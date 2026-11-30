@@ -846,7 +846,7 @@ public class BinaryStream {
             damage = item.getDamage();
         } else {
             RuntimeEntry runtimeEntry = mapping.toRuntime(id, meta);
-            runtimeId = runtimeEntry.getRuntimeId();
+            runtimeId = mapping.mixRuntimeId(item, runtimeEntry.getRuntimeId());
             damage = isBlock || isDurable || runtimeEntry.isHasDamage() ? 0 : meta;
         }
 
@@ -1098,7 +1098,7 @@ public class BinaryStream {
                 damage = item.getDamage();
             } else {
                 RuntimeEntry runtimeEntry = mapping.toRuntime(id, meta);
-                runtimeId = runtimeEntry.getRuntimeId();
+                runtimeId = mapping.mixRuntimeId(item, runtimeEntry.getRuntimeId());
                 damage = isBlock || isDurable || runtimeEntry.isHasDamage() ? 0 : meta;
             }
         }

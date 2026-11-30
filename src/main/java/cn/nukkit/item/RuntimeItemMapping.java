@@ -18,6 +18,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
@@ -56,6 +57,8 @@ public class RuntimeItemMapping {
     private byte[] itemPalette;
 
     private final List<PotionVariant> potionVariants = new ArrayList<>();
+    private final List<PotionVariant> mixVariants = new ArrayList<>();
+    private final Int2IntOpenHashMap mixRuntimeIds = new Int2IntOpenHashMap();
 
     public RuntimeItemMapping(Map<String, MappingEntry> mappings, int protocolId) {
         this.protocolId = protocolId;
@@ -167,6 +170,46 @@ public class RuntimeItemMapping {
                 this.potionVariants.add(new PotionVariant(identifier, base, runtimeId, aux));
             }
         }
+        this.registerMixVariants(next);
+    }
+
+    /**
+     * Every pair of potion kinds gets its own network item with its own icon. For the server they are the
+     * mixed potion (drinkable potion, aux MIXED_AUX); the kinds stay in the item's NBT.
+     */
+    private void registerMixVariants(int baseRuntimeId) {
+        LegacyEntry legacy = this.identifier2Legacy.get("minecraft:potion");
+        if (legacy == null) {
+            return;
+        }
+        int next = baseRuntimeId;
+        int kinds = MixIcons.KINDS.length;
+        for (int a = 0; a < kinds; a++) {
+            for (int b = a + 1; b < kinds; b++) {
+                String identifier = MixIcons.identifier(a, b);
+                int runtimeId = next++;
+                this.runtime2Legacy.put(runtimeId, new LegacyEntry(legacy.getLegacyId(), true, PotionVariants.MIXED_AUX));
+                this.runtimeId2Name.put(runtimeId, "minecraft:potion");
+                this.mixVariants.add(new PotionVariant(identifier, "minecraft:potion", runtimeId, PotionVariants.MIXED_AUX));
+                this.mixRuntimeIds.put(a * kinds + b, runtimeId);
+            }
+        }
+    }
+
+    public List<PotionVariant> getMixVariants() {
+        return this.mixVariants;
+    }
+
+    /** Network id of a mixed potion with exactly two kinds (its own icon); otherwise the given default. */
+    public int mixRuntimeId(Item item, int defaultRuntimeId) {
+        if (this.mixRuntimeIds.isEmpty() || !(item instanceof ItemPotion) || item.getDamage() != PotionVariants.MIXED_AUX) {
+            return defaultRuntimeId;
+        }
+        int[] pair = MixIcons.pairOf(item);
+        if (pair == null) {
+            return defaultRuntimeId;
+        }
+        return this.mixRuntimeIds.getOrDefault(pair[0] * MixIcons.KINDS.length + pair[1], defaultRuntimeId);
     }
 
     public List<PotionVariant> getPotionVariants() {

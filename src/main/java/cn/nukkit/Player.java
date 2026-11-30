@@ -2912,7 +2912,9 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
                 .putInt("use_animation", drinkable ? 2 : 0)
                 .putCompound("minecraft:icon", new cn.nukkit.nbt.tag.CompoundTag()
                         .putCompound("textures", new cn.nukkit.nbt.tag.CompoundTag()
-                                .putString("default", cn.nukkit.item.PotionVariants.iconKey(variant.getBaseIdentifier(), variant.getAux()))));
+                                .putString("default", cn.nukkit.item.MixIcons.isMixIdentifier(variant.getIdentifier())
+                                ? cn.nukkit.item.MixIcons.iconKeyOf(variant.getIdentifier())
+                                : cn.nukkit.item.PotionVariants.iconKey(variant.getBaseIdentifier(), variant.getAux()))));
 
         cn.nukkit.nbt.tag.CompoundTag components = new cn.nukkit.nbt.tag.CompoundTag()
                 .putCompound("item_properties", properties)
@@ -3032,6 +3034,9 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
                 }
                 if (POTION_MODE.equals("variants")) {
                     for (cn.nukkit.item.RuntimeItemMapping.PotionVariant variant : RuntimeItems.getMapping(this.protocol).getPotionVariants()) {
+                        entries.add(potionVariantDefinition(variant));
+                    }
+                    for (cn.nukkit.item.RuntimeItemMapping.PotionVariant variant : RuntimeItems.getMapping(this.protocol).getMixVariants()) {
                         entries.add(potionVariantDefinition(variant));
                     }
                 }
