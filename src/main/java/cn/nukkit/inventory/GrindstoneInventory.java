@@ -52,12 +52,19 @@ public class GrindstoneInventory extends FakeBlockUIComponent {
             // https://minecraft.wiki/w/Grindstone#Repairing_and_disenchanting
             eq.setDamage(Math.max(eq.getMaxDurability() - ((eq.getMaxDurability() - eq.getDamage()) + (iq.getMaxDurability() - iq.getDamage()) + NukkitMath.floorDouble(eq.getMaxDurability() * 0.05)) + 1, 0));
         }
-        if(holder instanceof Position position) {
-            if(position.getLevelBlock() instanceof BlockGrindstone grindstone) {
-                grindstone.releaseExperience(recalculateResultExperience());
-            }
-        }
         return eq;
+    }
+
+    public boolean hasEnchantedInput() {
+        return getEquipment().hasEnchantments() || getIngredient().hasEnchantments();
+    }
+
+    /** Ruppim: called after a successful use only (getResult() is also used for checks). */
+    public void releaseExperience(int experience) {
+        if (experience > 0 && holder instanceof Position position
+                && position.getLevelBlock() instanceof BlockGrindstone grindstone) {
+            grindstone.releaseExperience(experience);
+        }
     }
 
     public int recalculateResultExperience() {

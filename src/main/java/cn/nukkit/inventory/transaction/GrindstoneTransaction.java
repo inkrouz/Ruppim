@@ -78,6 +78,12 @@ public class GrindstoneTransaction extends InventoryTransaction {
         Item equipmentOptional = equipmentItem != null ? equipmentItem : Item.get(Item.AIR);
         Item ingredientOptional = ingredientItem != null ? ingredientItem : Item.get(Item.AIR);
 
+        if (!this.source.isCreative() && (this.invalid || !this.slotsAreReal()
+                || !this.onlyCreates(grindstoneInventory.getResult(), grindstoneInventory.getEquipment(),
+                grindstoneInventory.getIngredient()))) {
+            return false;
+        }
+
         return ingredientOptional.equals(grindstoneInventory.getIngredient(), true, true)
                 && equipmentOptional.equals(grindstoneInventory.getEquipment(), true, true)
                 && outputItem.equals(grindstoneInventory.getResult(), true, true);
@@ -99,6 +105,9 @@ public class GrindstoneTransaction extends InventoryTransaction {
             return true;
         }
 
+        // counted while the inputs are still there, given only once and only for a real use
+        int experience = inventory.hasEnchantedInput() ? inventory.recalculateResultExperience() : 0;
+
         for (InventoryAction action : this.actions) {
             if (action.execute(this.source)) {
                 action.onExecuteSuccess(this.source);
@@ -107,6 +116,8 @@ public class GrindstoneTransaction extends InventoryTransaction {
             }
         }
 
+        this.hasExecuted = true;
+        inventory.releaseExperience(experience);
         return true;
     }
 
@@ -120,5 +131,10 @@ public class GrindstoneTransaction extends InventoryTransaction {
     @Override
     public boolean checkForItemPart(List<InventoryAction> actions) {
         return isIn(actions);
+    }
+
+    @Override
+    protected boolean allowsServiceAction(cn.nukkit.inventory.transaction.action.InventoryAction action) {
+        return action instanceof cn.nukkit.inventory.transaction.action.GrindstoneItemAction;
     }
 }

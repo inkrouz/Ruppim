@@ -66,6 +66,15 @@ public final class MenuListener implements Listener {
         }
     }
 
+    // crafting does not call InventoryTransactionEvent, so it is blocked while the menu is open
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCraft(cn.nukkit.event.inventory.CraftItemEvent event) {
+        AnvilMenu menu = this.plugin.menuOf(event.getPlayer());
+        if (menu != null && event.getPlayer().getWindowId(menu) != -1) {
+            event.setCancelled();
+        }
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDeath(PlayerDeathEvent event) {
         AnvilMenu menu = this.plugin.menuOf(event.getEntity());

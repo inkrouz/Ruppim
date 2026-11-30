@@ -50,6 +50,10 @@ public class EnchantTransaction extends InventoryTransaction {
             if (cost == -1 || !eInv.getReagentSlot().equals(new ItemLapisLazuli(), true, false) || eInv.getReagentSlot().count < cost)
                 return false;
         }
+        if (!getSource().isCreative() && (inputItem == null || outputItem == null || !this.slotsAreReal()
+                || !this.onlyCreates(outputItem, inputItem))) {
+            return false;
+        }
         return inputItem != null && outputItem != null
                 && inputItem.equals(eInv.getInputSlot(), true, true)
                 && (inputItem.getId() == outputItem.getId() || (inputItem.getId() == Item.BOOK && outputItem.getId() == Item.ENCHANTED_BOOK))
@@ -188,5 +192,10 @@ public class EnchantTransaction extends InventoryTransaction {
         }
 
         return true;
+    }
+
+    @Override
+    protected boolean allowsServiceAction(cn.nukkit.inventory.transaction.action.InventoryAction action) {
+        return action instanceof cn.nukkit.inventory.transaction.action.EnchantingAction;
     }
 }

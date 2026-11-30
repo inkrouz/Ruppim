@@ -64,6 +64,11 @@ public class RepairItemTransaction extends InventoryTransaction {
             return false;
         }
         AnvilInventory anvilInventory = (AnvilInventory) inventory;
+        if (!this.source.isCreative() && (this.invalid || this.outputItem == null || !this.slotsAreReal()
+                || !this.onlyCreates(this.outputItem, anvilInventory.getInputSlot(),
+                this.hasMaterial() ? anvilInventory.getMaterialSlot() : null))) {
+            return false;
+        }
         return !this.isError
                 && this.inputItem != null && this.outputItem != null
                 && this.inputItem.equals(anvilInventory.getInputSlot(), true, true)
@@ -443,5 +448,10 @@ public class RepairItemTransaction extends InventoryTransaction {
             }
         }
         return false;
+    }
+
+    @Override
+    protected boolean allowsServiceAction(cn.nukkit.inventory.transaction.action.InventoryAction action) {
+        return action instanceof cn.nukkit.inventory.transaction.action.RepairItemAction;
     }
 }

@@ -192,7 +192,7 @@ public final class StructureManager {
         List<Plan> found = new ArrayList<>();
         for (Map.Entry<String, VanillaStructureData.StructureSet> entry : data.sets.entrySet()) {
             VanillaStructureData.StructureSet set = entry.getValue();
-            if (set.spacing <= 1) {
+            if (set.spacing <= 1 || MANUAL_ONLY.contains(entry.getKey())) {
                 continue;
             }
             int reach = switch (entry.getKey()) {
@@ -396,6 +396,196 @@ public final class StructureManager {
                 || id == BlockID.GRASS_BLOCK || id == BlockID.SAND || id == BlockID.SANDSTONE;
     }
 
+    // ---------------- /load structure ----------------
+
+    /** free space around the rooms of the trial chambers */
+    private static final int ROOM_MARGIN = 3;
+
+    private boolean loading;
+
+    /**
+     * Builds a structure around the given point. The layout is new every time (the centre piece is the start
+     * of the layout, everything around it is rearranged), and the space is cleared first so nothing is
+     * buried in stone. The work is spread over ticks, one chunk at a time.
+     *
+     * @return false if another structure is still being built or this one cannot be built
+     */
+    public boolean load(String name, int x, int y, int z, java.util.function.Consumer<String> report) {
+        VanillaStructureData data = VanillaStructureData.get();
+        if (this.loading || data == null) {
+            return false;
+        }
+        VanillaStructureData.Structure structure = data.structures.get(name);
+        if (structure == null) {
+            return false;
+        }
+        boolean city = name.equals("ancient_city");
+        Random random = new Random(java.util.concurrent.ThreadLocalRandom.current().nextLong());
+
+        List<StructureAssembler.Piece> pieces = new ArrayList<>();
+        // a very unlucky layout can be tiny, so the largest of a few tries is taken
+        for (int attempt = 0; attempt < 6; attempt++) {
+            List<StructureAssembler.Piece> candidate =
+                    StructureAssembler.jigsaw(data, structure, x, z, 0, false, random);
+            if (candidate.size() > pieces.size()) {
+                pieces = candidate;
+            }
+            if (pieces.size() >= 50) {
+                break;
+            }
+        }
+        if (pieces.isEmpty()) {
+            return false;
+        }
+
+        // the floor goes right under the feet: the streets of the city, or the entrance room of the chambers
+        int floor = city ? streetLevel(pieces) : pieces.get(0).y;
+        int shift = y - 1 - floor;
+        int lowest = pieces.stream().mapToInt(p -> p.y).min().orElse(0);
+        int highest = pieces.stream().mapToInt(p -> p.y + p.template.s[1]).max().orElse(0);
+        shift = Math.min(shift, this.level.getMaxBlockY() - 24 - highest);
+        shift = Math.max(shift, this.level.getMinBlockY() + 2 - lowest);
+        for (StructureAssembler.Piece piece : pieces) {
+            piece.y += shift;
+            piece.flatY += shift;
+        }
+
+        Plan plan = new Plan("manual", name, pieces, false);
+        int margin = city ? CAVERN_MARGIN : ROOM_MARGIN;
+        Deque<long[]> chunks = new ArrayDeque<>();
+        for (int cx = (plan.x1 - margin) >> 4; cx <= (plan.x2 + margin) >> 4; cx++) {
+            for (int cz = (plan.z1 - margin) >> 4; cz <= (plan.z2 + margin) >> 4; cz++) {
+                chunks.add(new long[]{cx, cz});
+            }
+        }
+        // nearest first
+        List<long[]> sorted = new ArrayList<>(chunks);
+        sorted.sort(Comparator.comparingDouble(c -> Math.hypot(c[0] - (x >> 4), c[1] - (z >> 4))));
+        chunks = new ArrayDeque<>(sorted);
+
+        this.loading = true;
+        this.scheduleLoad(data, plan, chunks, chunks.size(), report);
+        return true;
+    }
+
+    private static int streetLevel(List<StructureAssembler.Piece> pieces) {
+        Map<Integer, Integer> levels = new HashMap<>();
+        for (StructureAssembler.Piece piece : pieces) {
+            levels.merge(piece.y, 1, Integer::sum);
+        }
+        return Collections.max(levels.entrySet(), Map.Entry.comparingByValue()).getKey();
+    }
+
+    private void scheduleLoad(VanillaStructureData data, Plan plan, Deque<long[]> chunks, int total,
+                              java.util.function.Consumer<String> report) {
+        this.level.getServer().getScheduler().scheduleRepeatingTask(cn.nukkit.plugin.InternalPlugin.INSTANCE,
+                new cn.nukkit.scheduler.Task() {
+                    private int waiting;
+                    private int skipped;
+
+                    @Override
+                    public void onRun(int currentTick) {
+                        if (StructureManager.this.level.getProvider() == null) {
+                            this.cancel();
+                            return;
+                        }
+                        long[] next = chunks.peek();
+                        if (next == null) {
+                            StructureManager.this.loading = false;
+                            StructureManager.this.save();
+                            this.cancel();
+                            report.accept(this.skipped == 0 ? "§aСтруктура построена"
+                                    : "§eСтруктура построена, не загрузилось чанков: " + this.skipped);
+                            return;
+                        }
+                        try {
+                            if (StructureManager.this.loadChunkPart(data, plan, (int) next[0], (int) next[1])) {
+                                chunks.poll();
+                                this.waiting = 0;
+                                int done = total - chunks.size();
+                                if (done % 25 == 0) {
+                                    report.accept("§7Строю: " + done + "/" + total);
+                                }
+                            } else if (++this.waiting > 200) {
+                                chunks.poll();
+                                this.waiting = 0;
+                                this.skipped++;
+                            }
+                        } catch (Exception e) {
+                            log.error("Failed to build {} in chunk {} {}", plan.structure, next[0], next[1], e);
+                            chunks.poll();
+                            this.skipped++;
+                        }
+                    }
+                }, 2);
+    }
+
+    private boolean loadChunkPart(VanillaStructureData data, Plan plan, int cx, int cz) {
+        // the chunk and its neighbours must be fully generated, or trees and ores would overwrite the build
+        boolean ready = true;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                this.level.loadChunk(cx + dx, cz + dz, false);
+                if (this.readyChunk(cx + dx, cz + dz) == null) {
+                    this.level.populateChunk(cx + dx, cz + dz);
+                    ready = false;
+                }
+            }
+        }
+        if (!ready) {
+            return false;
+        }
+        BaseFullChunk chunk = this.readyChunk(cx, cz);
+
+        // 1. clear the space, 2. build
+        if (plan.structure.equals("ancient_city")) {
+            this.carveCavern(chunk, plan);
+        } else {
+            this.carveRooms(chunk, plan);
+        }
+        for (StructureAssembler.Piece piece : plan.pieces) {
+            if (this.intersects(piece, cx, cz)) {
+                this.place(data, chunk, piece, piece.y, null);
+            }
+        }
+        // natural structures must not be added on top later
+        this.state.done.add(Level.chunkHash(cx, cz));
+        this.dirty = true;
+        chunk.setChanged();
+        for (Player viewer : this.level.getChunkPlayers(cx, cz).values()) {
+            if (viewer.getLoaderId() > 0) {
+                this.level.requestChunk(cx, cz, viewer);
+            }
+        }
+        return true;
+    }
+
+    /** Air in and around every piece of the trial chambers. */
+    private void carveRooms(BaseFullChunk chunk, Plan plan) {
+        for (StructureAssembler.Piece piece : plan.pieces) {
+            int x1 = Math.max(0, piece.x - ROOM_MARGIN - (chunk.getX() << 4));
+            int x2 = Math.min(15, piece.x + piece.sizeX() - 1 + ROOM_MARGIN - (chunk.getX() << 4));
+            int z1 = Math.max(0, piece.z - ROOM_MARGIN - (chunk.getZ() << 4));
+            int z2 = Math.min(15, piece.z + piece.sizeZ() - 1 + ROOM_MARGIN - (chunk.getZ() << 4));
+            int top = Math.min(this.level.getMaxBlockY() - 1, piece.y + piece.template.s[1] + ROOM_MARGIN);
+            for (int x = x1; x <= x2; x++) {
+                for (int z = z1; z <= z2; z++) {
+                    for (int y = Math.max(this.level.getMinBlockY() + 1, piece.y + 1); y <= top; y++) {
+                        int id = chunk.getBlockId(x, y, z, 0);
+                        if (id != BlockID.AIR && id != BlockID.BEDROCK) {
+                            BlockEntity old = chunk.getTile(x, y, z);
+                            if (old != null) {
+                                old.close();
+                            }
+                            chunk.setFullBlockId(x, y, z, 0, 0);
+                            chunk.setFullBlockId(x, y, z, 1, 0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private boolean intersects(StructureAssembler.Piece p, int cx, int cz) {
         return p.x <= (cx << 4) + 15 && p.x + p.sizeX() - 1 >= cx << 4
                 && p.z <= (cz << 4) + 15 && p.z + p.sizeZ() - 1 >= cz << 4;
@@ -511,10 +701,17 @@ public final class StructureManager {
         return null;
     }
 
+    /** Never generated by the world itself, only placed with /load structure. */
+    private static final Set<String> MANUAL_ONLY = Set.of("ancient_cities", "trial_chambers");
+
+    private boolean isManualOnly(VanillaStructureData.StructureSet set) {
+        return set.list.stream().anyMatch(e -> "ancient_city".equals(e[0]) || "trial_chambers".equals(e[0]));
+    }
+
     /** Names accepted by /locate structure. A short name also matches its variants. */
     public static final List<String> NAMES = List.of("village", "village_plains", "village_desert", "village_savanna",
-            "village_taiga", "village_snowy", "pillager_outpost", "ancient_city", "bastion_remnant",
-            "trial_chambers", "trail_ruins", "abandoned_camp", "igloo", "shipwreck", "ocean_ruin",
+            "village_taiga", "village_snowy", "pillager_outpost", "bastion_remnant",
+            "trail_ruins", "abandoned_camp", "igloo", "shipwreck", "ocean_ruin",
             "ruined_portal", "nether_fossil");
 
     /** @return position of the nearest structure start (y is unused), or null */
@@ -529,7 +726,8 @@ public final class StructureManager {
         cn.nukkit.math.BlockVector3 best = null;
         double bestDistance = Double.MAX_VALUE;
         for (VanillaStructureData.StructureSet set : data.sets.values()) {
-            if (set.spacing <= 1 || set.list.stream().noneMatch(e -> matches((String) e[0], wanted))) {
+            if (set.spacing <= 1 || isManualOnly(set)
+                    || set.list.stream().noneMatch(e -> matches((String) e[0], wanted))) {
                 continue;
             }
             int centerX = Math.floorDiv(fromX >> 4, set.spacing);

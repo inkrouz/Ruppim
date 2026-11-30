@@ -60,6 +60,17 @@ public class CraftingTransaction extends InventoryTransaction {
         init(source, actions);
     }
 
+    /** Ruppim: two "take result" actions would give two results for one set of ingredients. */
+    @Override
+    public void addAction(cn.nukkit.inventory.transaction.action.InventoryAction action) {
+        if (action instanceof cn.nukkit.inventory.transaction.action.CraftingTakeResultAction
+                && this.actions.stream().anyMatch(a -> a instanceof cn.nukkit.inventory.transaction.action.CraftingTakeResultAction)) {
+            this.invalid = true;
+            return;
+        }
+        super.addAction(action);
+    }
+
     public void setInput(Item item) {
         if (inputs.size() < gridSize * gridSize || this.craftingType == Player.STONECUTTER_WINDOW_ID) {
             for (Item existingInput : this.inputs) {
@@ -158,7 +169,7 @@ public class CraftingTransaction extends InventoryTransaction {
                 setTransactionRecipe(Registries.RECIPE.matchRecipe(inputs, this.primaryOutput, this.secondaryOutputs));
             }
         }
-        return this.getTransactionRecipe() != null && super.canExecute();
+        return !this.invalid && this.getTransactionRecipe() != null && super.canExecute();
     }
 
     @Override
@@ -218,5 +229,11 @@ public class CraftingTransaction extends InventoryTransaction {
         }
         Server.getInstance().getLogger().debug("No actions on the list");
         return false;
+    }
+
+    @Override
+    protected boolean allowsServiceAction(cn.nukkit.inventory.transaction.action.InventoryAction action) {
+        return action instanceof cn.nukkit.inventory.transaction.action.CraftingTakeResultAction
+                || action instanceof cn.nukkit.inventory.transaction.action.CraftingTransferMaterialAction;
     }
 }

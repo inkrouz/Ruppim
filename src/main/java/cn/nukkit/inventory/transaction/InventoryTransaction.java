@@ -82,6 +82,16 @@ public class InventoryTransaction {
             return;
         }
 
+        // Ruppim: "virtual" actions balance items out of nothing, each belongs to exactly one transaction type
+        if (!(action instanceof SlotChangeAction || action instanceof cn.nukkit.inventory.transaction.action.DropItemAction
+                || action instanceof cn.nukkit.inventory.transaction.action.CreativeInventoryAction
+                || this.allowsServiceAction(action))) {
+            invalid = true;
+            Server.getInstance().getLogger().warning(source.getName() + " sent " + action.getClass().getSimpleName()
+                    + " inside " + this.getClass().getSimpleName());
+            return;
+        }
+
         if (action instanceof SlotChangeAction slotChangeAction) {
             Item targetItem = slotChangeAction.getTargetItem();
             Item sourceItem = slotChangeAction.getSourceItem();
@@ -131,6 +141,11 @@ public class InventoryTransaction {
                             && slotChangeAction.getTargetItem().equals(existingTarget, existingTarget.hasMeta(), existingTarget.hasCompoundTag())) {
                         existingSource.setCount(existingSource.getCount() + slotChangeAction.getSourceItem().getCount());
                         existingTarget.setCount(existingTarget.getCount() + slotChangeAction.getTargetItem().getCount());
+                        if (existingSource.getCount() > existingSource.getMaxStackSize()
+                                || existingTarget.getCount() > existingTarget.getMaxStackSize()) {
+                            invalid = true;
+                            return;
+                        }
                         iterator.set(new SlotChangeAction(existingSlotChangeAction.getInventory(), existingSlotChangeAction.getSlot(), existingSource, existingTarget));
                         return;
                     }
@@ -150,6 +165,79 @@ public class InventoryTransaction {
      */
     public void addInventory(Inventory inventory) {
         this.inventories.add(inventory);
+    }
+
+    /** Which virtual actions this transaction type accepts. */
+    protected boolean allowsServiceAction(InventoryAction action) {
+        return false;
+    }
+
+    // ---- Ruppim: item conservation for workbench transactions ----
+
+    /** Every changed slot exists once and still holds what the client claims. */
+    protected boolean slotsAreReal() {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (InventoryAction action : this.actions) {
+            if (action instanceof SlotChangeAction change
+                    && (!seen.add(System.identityHashCode(change.getInventory()) + ":" + change.getSlot())
+                    || !change.isValid(this.source))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** How many of this item appear (positive) or disappear (negative) in real slots and on the ground. */
+    private int netChange(Item item) {
+        int net = 0;
+        for (InventoryAction action : this.actions) {
+            boolean slot = action instanceof SlotChangeAction;
+            if (!slot && !(action instanceof cn.nukkit.inventory.transaction.action.DropItemAction)) {
+                continue;
+            }
+            Item target = action.getTargetItem();
+            if (!target.isNull() && target.equals(item, true, true)) {
+                net += target.getCount();
+            }
+            Item before = action.getSourceItem();
+            if (slot && !before.isNull() && before.equals(item, true, true)) {
+                net -= before.getCount();
+            }
+        }
+        return net;
+    }
+
+    /**
+     * The only thing a workbench may create is its result (at most once), and only if every input was used up.
+     * As long as no result has appeared, the transaction is not complete.
+     */
+    protected boolean onlyCreates(Item result, Item... inputs) {
+        for (InventoryAction action : this.actions) {
+            Item target = action.getTargetItem();
+            if ((action instanceof SlotChangeAction || action instanceof cn.nukkit.inventory.transaction.action.DropItemAction)
+                    && !target.isNull() && !target.equals(result, true, true) && this.netChange(target) > 0) {
+                return false;
+            }
+        }
+        int created = this.netChange(result);
+        if (created <= 0 || created > result.getCount()) {
+            return false;
+        }
+        for (Item input : inputs) {
+            if (input == null || input.isNull()) {
+                continue;
+            }
+            int needed = 0;
+            for (Item other : inputs) {
+                if (other != null && !other.isNull() && other.equals(input, true, true)) {
+                    needed++;
+                }
+            }
+            if (this.netChange(input) > -needed) {
+                return false;
+            }
+        }
+        return true;
     }
 
     protected boolean matchItems(List<Item> needItems, List<Item> haveItems) {

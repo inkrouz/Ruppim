@@ -110,12 +110,15 @@ public class BlockItemFrame extends BlockTransparentMeta implements Faceable, Bl
         BlockEntity blockEntity = this.getLevel().getBlockEntity(this);
         BlockEntityItemFrame itemFrame = (BlockEntityItemFrame) blockEntity;
         if (itemFrame.getItem().getId() == Item.AIR) {
+            if (item.isNull()) {
+                return false;
+            }
             Item itemToFrame = item.clone();
             ItemFrameUseEvent event = new ItemFrameUseEvent(player, this, itemFrame, itemToFrame, ItemFrameUseEvent.Action.PUT);
             if (!event.call()) {
                 return false;
             }
-            if (player != null && player.isSurvival()) {
+            if (player != null && !player.isCreative()) {
                 item.setCount(item.getCount() - 1);
                 player.getInventory().setItemInHand(item);
             }

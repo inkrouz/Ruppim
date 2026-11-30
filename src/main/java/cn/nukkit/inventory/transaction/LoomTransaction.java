@@ -142,4 +142,9 @@ public class LoomTransaction extends InventoryTransaction {
     public boolean checkForItemPart(List<InventoryAction> actions) {
         return actions.stream().anyMatch(it-> it instanceof LoomItemAction);
     }
+
+    @Override
+    protected boolean allowsServiceAction(cn.nukkit.inventory.transaction.action.InventoryAction action) {
+        return action instanceof cn.nukkit.inventory.transaction.action.LoomItemAction;
+    }
 }

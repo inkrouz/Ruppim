@@ -109,6 +109,12 @@ public class SmithingTransaction extends InventoryTransaction {
         Item ingredient = ingredientItem != null? ingredientItem : air;
         Item template = templateItem != null? templateItem : air;
 
+        if (!this.source.isCreative() && (this.invalid || !this.slotsAreReal()
+                || !this.onlyCreates(smithingInventory.getResult(), smithingInventory.getEquipment(),
+                smithingInventory.getIngredient(), smithingInventory.getTemplate()))) {
+            return false;
+        }
+
         return equipment.equals(smithingInventory.getEquipment(), true, true)
                 && ingredient.equals(smithingInventory.getIngredient(), true, true)
                 && template.equals(smithingInventory.getTemplate(), true, true)
@@ -117,7 +123,7 @@ public class SmithingTransaction extends InventoryTransaction {
 
     @Override
     public boolean execute() {
-        if (this.hasExecuted() || !this.canExecute()) {
+        if (this.invalid || this.hasExecuted() || !this.canExecute()) {
             this.source.removeAllWindows(false);
             this.sendInventories();
             return false;
@@ -169,5 +175,10 @@ public class SmithingTransaction extends InventoryTransaction {
 
     public boolean checkForItemPart(List<InventoryAction> actions) {
         return actions.stream().anyMatch(it-> it instanceof SmithingItemAction);
+    }
+
+    @Override
+    protected boolean allowsServiceAction(cn.nukkit.inventory.transaction.action.InventoryAction action) {
+        return action instanceof cn.nukkit.inventory.transaction.action.SmithingItemAction;
     }
 }

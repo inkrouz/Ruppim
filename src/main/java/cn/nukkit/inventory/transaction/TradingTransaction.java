@@ -37,4 +37,9 @@ public class TradingTransaction extends InventoryTransaction {
         }
         return true;
     }
+
+    @Override
+    protected boolean allowsServiceAction(cn.nukkit.inventory.transaction.action.InventoryAction action) {
+        return action instanceof cn.nukkit.inventory.transaction.action.TradeAction;
+    }
 }
