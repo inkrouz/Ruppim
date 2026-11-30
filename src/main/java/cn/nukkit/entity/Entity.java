@@ -2976,6 +2976,15 @@ public abstract class Entity extends Location implements Metadatable {
     public void close() {
         if (!this.closed) {
             this.closed = true;
+            // Ruppim: an inventory of an unloaded entity is already saved, taking items from it would copy them
+            if (!(this instanceof cn.nukkit.Player) && this instanceof cn.nukkit.inventory.InventoryHolder holder
+                    && holder.getInventory() != null) {
+                for (cn.nukkit.Player viewer : new java.util.HashSet<>(holder.getInventory().getViewers())) {
+                    if (viewer.getWindowId(holder.getInventory()) != -1) {
+                        viewer.removeWindow(holder.getInventory());
+                    }
+                }
+            }
             new EntityDespawnEvent(this).call();
             this.despawnFromAll();
             if (this.chunk != null) {

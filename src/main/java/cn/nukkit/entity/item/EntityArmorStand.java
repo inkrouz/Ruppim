@@ -211,7 +211,9 @@ public class EntityArmorStand extends Entity implements InventoryHolder, EntityI
         }
 
         if (!currentItem.isNull()) {
-            player.getInventory().addItem(currentItem);
+            for (Item rest : player.getInventory().addItem(currentItem)) {
+                this.level.dropItem(this, rest);
+            }
         }
 
         Collection<Player> viewers = this.getViewers().values();

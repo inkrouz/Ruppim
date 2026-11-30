@@ -300,7 +300,7 @@ public class BlockEntityHopper extends BlockEntitySpawnableContainer implements 
                                 item.count--;
                                 pushedItem = true;
                             }
-                        } else if (targetInv.getSmelting().getNamespaceId().equals(itemToAdd.getNamespaceId()) && targetInv.getSmelting().getDamage() == itemToAdd.getDamage() && smelting.count < smelting.getMaxStackSize()) {
+                        } else if (smelting.equals(itemToAdd, true, true) && smelting.count < smelting.getMaxStackSize()) {
                             event = new InventoryMoveItemEvent(this.inventory, targetInv, this, itemToAdd, InventoryMoveItemEvent.Action.SLOT_CHANGE);
                             if (event.call()) {
                                 smelting.count++;
@@ -318,7 +318,7 @@ public class BlockEntityHopper extends BlockEntitySpawnableContainer implements 
                                 item.count--;
                                 pushedItem = true;
                             }
-                        } else if (fuel.getNamespaceId().equals(itemToAdd.getNamespaceId()) && fuel.getDamage() == itemToAdd.getDamage() && fuel.count < fuel.getMaxStackSize()) {
+                        } else if (fuel.equals(itemToAdd, true, true) && fuel.count < fuel.getMaxStackSize()) {
                             event = new InventoryMoveItemEvent(this.inventory, targetInv, this, itemToAdd, InventoryMoveItemEvent.Action.SLOT_CHANGE);
                             if (event.call()) {
                                 fuel.count++;

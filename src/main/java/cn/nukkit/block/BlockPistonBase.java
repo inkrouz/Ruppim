@@ -218,8 +218,13 @@ public abstract class BlockPistonBase extends BlockSolidMeta implements Faceable
             BlockFace side = extending ? direction : direction.getOpposite();
 
             List<CompoundTag> namedTags = new ArrayList<>();
+            // The delay between the calculation of blocks and move is small, but it is enough to cancel the action.
+            // Ruppim: all blocks are checked first, a cancel in the middle would delete the contents of containers
             for (Block oldBlock : newBlocks){
-                if (this.level.getBlock(oldBlock.getLocation()).getId() != oldBlock.getId()) return false; // The delay between the calculation of blocks and move is small, but it is enough to cancel the action.
+                if (this.level.getBlock(oldBlock.getLocation()).getId() != oldBlock.getId()) return false;
+            }
+
+            for (Block oldBlock : newBlocks){
 
                 CompoundTag tag = null;
                 BlockEntity blockEntity = this.level.getBlockEntity(oldBlock);

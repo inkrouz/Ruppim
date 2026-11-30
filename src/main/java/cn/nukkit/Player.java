@@ -4141,6 +4141,10 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
             }
         }
 
+        // Ruppim: a dead player keeps no container open, items on the cursor go back before the drops are counted
+        this.resetCraftingGridType();
+        this.removeAllWindows(false);
+
         PlayerDeathEvent ev = new PlayerDeathEvent(this, this.getDrops(), new TranslationContainer(message, params.toArray(new String[0])), this.expLevel);
         ev.setKeepInventory(this.level.gameRules.getBoolean(GameRule.KEEP_INVENTORY));
         ev.setKeepExperience(ev.getKeepInventory()); // Same as above
