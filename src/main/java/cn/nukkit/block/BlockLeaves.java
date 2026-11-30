@@ -128,6 +128,9 @@ public class BlockLeaves extends BlockTransparentMeta {
 
     @Override
     public int onUpdate(int type) {
+        if (!cn.nukkit.ruppim.Optimization.leafDecay()) {
+            return 0; // leaves never decay: trees do not go bald, no log search, no block writes
+        }
         if (type == Level.BLOCK_UPDATE_NORMAL && !isPersistent() && !isCheckDecay()) {
             if (this.level.getBlockIdAt((int) this.x, (int) this.y, (int) this.z) != this.getId()) {
                 return 0;

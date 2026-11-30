@@ -1,5 +1,6 @@
 package cn.nukkit.entity.item;
 
+import cn.nukkit.Player;
 import cn.nukkit.Server;
 import cn.nukkit.block.Block;
 import cn.nukkit.block.BlockLiquid;
@@ -9,15 +10,22 @@ import cn.nukkit.event.entity.EntityDamageEvent.DamageCause;
 import cn.nukkit.event.entity.ItemDespawnEvent;
 import cn.nukkit.event.entity.ItemSpawnEvent;
 import cn.nukkit.item.Item;
+import cn.nukkit.level.Level;
 import cn.nukkit.level.format.FullChunk;
+import cn.nukkit.math.AxisAlignedBB;
+import cn.nukkit.math.SimpleAxisAlignedBB;
+import cn.nukkit.math.Vector3;
 import cn.nukkit.nbt.NBTIO;
 import cn.nukkit.nbt.tag.CompoundTag;
 import cn.nukkit.nbt.tag.ListTag;
 import cn.nukkit.network.protocol.AddItemEntityPacket;
 import cn.nukkit.network.protocol.DataPacket;
 import cn.nukkit.network.protocol.EntityEventPacket;
+import cn.nukkit.ruppim.Optimization;
 import lombok.Getter;
 import lombok.Setter;
+
+import java.util.Objects;
 
 /**
  * @author MagicDroidX
@@ -42,6 +50,9 @@ public class EntityItem extends Entity {
     protected int pickupDelay;
 
     protected boolean floatsInLava;
+
+    /** ticks the item has been lying still on the ground in a row */
+    private int restTicks;
 
     public EntityItem(FullChunk chunk, CompoundTag nbt) {
         super(chunk, nbt);
@@ -208,39 +219,8 @@ public class EntityItem extends Entity {
                 }
             }
 
-            if (this.age % 200 == 0 && this.onGround && this.item != null) {
-                if (this.item.getCount() < this.item.getMaxStackSize()) {
-                    //if (e == null) {
-                    Entity[] e = this.getLevel().getNearbyEntities(getBoundingBox().grow(1, 1, 1), this, false);
-                    //}
-
-                    for (Entity entity : e) {
-                        if (entity instanceof EntityItem) {
-                            if (entity.closed || !entity.isAlive()) {
-                                continue;
-                            }
-                            Item closeItem = ((EntityItem) entity).item;
-                            if (!closeItem.equals(item, true, true)) {
-                                continue;
-                            }
-                            if (!entity.isOnGround()) {
-                                continue;
-                            }
-                            int newAmount = this.item.getCount() + closeItem.getCount();
-                            if (newAmount > this.item.getMaxStackSize()) {
-                                continue;
-                            }
-                            closeItem.setCount(0);
-                            entity.close();
-                            this.item.setCount(newAmount);
-                            EntityEventPacket packet = new EntityEventPacket();
-                            packet.eid = getId();
-                            packet.data = newAmount;
-                            packet.event = EntityEventPacket.MERGE_ITEMS;
-                            Server.broadcastPacket(this.getViewers().values(), packet);
-                        }
-                    }
-                }
+            if (this.age % 200 == 0 && this.onGround) {
+                this.mergeNearby();
             }
 
             this.updateLiquidMovement();
@@ -249,6 +229,9 @@ public class EntityItem extends Entity {
                 hasUpdate = true;
             }
 
+            double beforeX = this.x;
+            double beforeY = this.y;
+            double beforeZ = this.z;
             this.move(this.motionX, this.motionY, this.motionZ);
 
             double friction = 1 - this.getDrag();
@@ -274,9 +257,155 @@ public class EntityItem extends Entity {
             }
 
             this.updateMovement();
+
+            boolean still = this.onGround && Math.abs(this.x - beforeX) < 1.0E-5 && Math.abs(this.y - beforeY) < 1.0E-5
+                    && Math.abs(this.z - beforeZ) < 1.0E-5;
+            this.restTicks = still ? this.restTicks + 1 : 0;
+            if (this.restTicks == 2) {
+                // the item has just landed: join the stack lying next to it (a resting item is not ticked any more)
+                this.mergeNearby();
+            }
         }
 
         return hasUpdate || !this.onGround || Math.abs(this.motionX) > 0.00001 || Math.abs(this.motionY) > 0.00001 || Math.abs(this.motionZ) > 0.00001;
+    }
+
+    private boolean sameOrigin(EntityItem other) {
+        return Objects.equals(this.owner, other.owner) && Objects.equals(this.thrower, other.thrower);
+    }
+
+    private boolean canMerge() {
+        return !this.closed && this.isAlive() && this.item != null && this.pickupDelay <= 10;
+    }
+
+    /** Tells the clients that see this item its new amount. */
+    private void sendCount() {
+        EntityEventPacket packet = new EntityEventPacket();
+        packet.eid = getId();
+        packet.data = this.item.getCount();
+        packet.event = EntityEventPacket.MERGE_ITEMS;
+        Server.broadcastPacket(this.getViewers().values(), packet);
+    }
+
+    /** Pulls the same items lying next to this one into this stack (as far as the stack size allows). */
+    private void mergeNearby() {
+        double radius = Optimization.itemMergeRadius();
+        if (radius <= 0 || !this.canMerge()) {
+            return;
+        }
+        int max = this.item.getMaxStackSize();
+        if (this.item.getCount() >= max) {
+            return;
+        }
+        boolean changed = false;
+        for (Entity entity : this.getLevel().getNearbyEntities(this.getBoundingBox().grow(radius, radius, radius), this, false)) {
+            if (!(entity instanceof EntityItem other) || !other.canMerge() || !other.isOnGround() || !this.sameOrigin(other)) {
+                continue;
+            }
+            if (!other.item.equals(this.item, true, true)) {
+                continue;
+            }
+            int free = max - this.item.getCount();
+            int moved = Math.min(free, other.item.getCount());
+            if (moved <= 0) {
+                break;
+            }
+            this.item.setCount(this.item.getCount() + moved);
+            if (moved == other.item.getCount()) {
+                other.item.setCount(0);
+                other.close();
+            } else {
+                other.item.setCount(other.item.getCount() - moved);
+                other.sendCount();
+            }
+            changed = true;
+            if (this.item.getCount() >= max) {
+                break;
+            }
+        }
+        if (changed) {
+            this.sendCount();
+        }
+    }
+
+    /**
+     * A new natural drop joins a stack that is already lying near the place instead of becoming a new entity.
+     *
+     * @param item the dropped item, its count is reduced by what was merged
+     * @return true if the whole item was merged and nothing has to be spawned
+     */
+    public static boolean mergeDrop(Level level, Vector3 source, Item item) {
+        double radius = Optimization.itemMergeRadius();
+        if (radius <= 0 || item.getCount() <= 0) {
+            return false;
+        }
+        AxisAlignedBB area = new SimpleAxisAlignedBB(source.x - radius, source.y - radius, source.z - radius,
+                source.x + radius, source.y + radius, source.z + radius);
+        int max = item.getMaxStackSize();
+        for (Entity entity : level.getNearbyEntities(area)) {
+            if (!(entity instanceof EntityItem target) || target.closed || !target.isAlive() || target.item == null
+                    || target.owner != null || target.thrower != null || target.pickupDelay >= 32767) {
+                continue;
+            }
+            if (!target.item.equals(item, true, true)) {
+                continue;
+            }
+            int moved = Math.min(max - target.item.getCount(), item.getCount());
+            if (moved <= 0) {
+                continue;
+            }
+            target.item.setCount(target.item.getCount() + moved);
+            item.setCount(item.getCount() - moved);
+            target.sendCount();
+            if (item.getCount() <= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Players only get the items near them (Optimization: item-view-distance), far ones cost them no FPS. */
+    @Override
+    public void spawnTo(Player player) {
+        int view = Optimization.itemViewDistance();
+        if (view > 0 && player.getLevel() == this.getLevel() && this.distanceSquared(player) > (double) view * view) {
+            return;
+        }
+        super.spawnTo(player);
+    }
+
+    /** Shows and hides the items around the player; called for every player about once a second. */
+    public static void updateViews(Player player) {
+        int view = Optimization.itemViewDistance();
+        Level level = player.getLevel();
+        if (view <= 0 || level == null || !player.isConnected()) {
+            return;
+        }
+        double near = (double) view * view;
+        double far = (double) (view + 8) * (view + 8);
+        int cx = player.getFloorX() >> 4;
+        int cz = player.getFloorZ() >> 4;
+        int radius = ((view + 8) >> 4) + 1;
+        for (int x = cx - radius; x <= cx + radius; x++) {
+            for (int z = cz - radius; z <= cz + radius; z++) {
+                FullChunk chunk = level.getChunkIfLoaded(x, z);
+                if (chunk == null) {
+                    continue;
+                }
+                for (Entity entity : chunk.getEntities().values()) {
+                    if (!(entity instanceof EntityItem) || entity.closed || !entity.isAlive()) {
+                        continue;
+                    }
+                    double distance = entity.distanceSquared(player);
+                    boolean spawned = entity.hasSpawned.containsKey(player.getLoaderId());
+                    if (spawned && distance > far) {
+                        entity.despawnFrom(player);
+                    } else if (!spawned && distance <= near) {
+                        entity.spawnTo(player);
+                    }
+                }
+            }
+        }
     }
 
     private void updateLiquidMovement() {

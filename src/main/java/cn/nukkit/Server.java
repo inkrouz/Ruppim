@@ -468,6 +468,8 @@ public class Server {
             }
         }
 
+        cn.nukkit.ruppim.Optimization.load(this);
+
         EnumLevel.initLevels();
 
         if (loadPlugins) {

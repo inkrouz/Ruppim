@@ -2307,6 +2307,10 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
             this.failedMobEquipmentPacket = 0;
         }
 
+        if (this.spawned && (currentTick + this.getLoaderId()) % 20 == 0) {
+            cn.nukkit.entity.item.EntityItem.updateViews(this);
+        }
+
         if (this.riptideTicks > 0) {
             this.riptideTicks -= tickDiff;
         }

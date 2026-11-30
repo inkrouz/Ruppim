@@ -2421,6 +2421,13 @@ public class Level implements ChunkManager, Metadatable {
 
     public void dropItem(Vector3 source, Item item, Vector3 motion, boolean dropAround, int delay) {
         if (item.getId() != 0 && item.getCount() > 0 && !cn.nukkit.utils.ItemBan.isBanned(item)) {
+            if (motion == null && delay >= 0 && delay <= 10 && cn.nukkit.ruppim.Optimization.itemMergeOnDrop()) {
+                // natural drop (block, mob): join a stack lying nearby instead of spawning one more entity
+                item = item.clone();
+                if (EntityItem.mergeDrop(this, source, item)) {
+                    return;
+                }
+            }
             if (motion == null) {
                 if (dropAround) {
                     float f = ThreadLocalRandom.current().nextFloat() * 0.5f;
