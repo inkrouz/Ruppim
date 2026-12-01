@@ -161,6 +161,11 @@ public class PlayerFood {
         this.sendFood();
     }
 
+    /** Ticks between two heals for the given Java interval and the configured speed. */
+    static int interval(int javaTicks, double speed) {
+        return (int) Math.max(1, Math.round(javaTicks / Math.max(0.1, Math.min(speed, 20))));
+    }
+
     public void tick(int tickDiff) {
         if (!player.isAlive() || !this.isEnabled()) {
             return;
@@ -174,6 +179,10 @@ public class PlayerFood {
         }
 
         Difficulty difficulty = Server.getInstance().getDifficulty();
+        // Ruppim: the regeneration speed is configured in settings.yml (world.natural-regeneration.speed)
+        double speed = Server.getInstance().getSettings().world().naturalRegeneration().speed();
+        int fastInterval = interval(10, speed);
+        int slowInterval = interval(80, speed);
 
         if (difficulty == Difficulty.PEACEFUL && this.foodTickTimer % 10 == 0) {
             if (this.isHungry()) {
@@ -189,7 +198,7 @@ public class PlayerFood {
             if (this.saturation > 0 && this.food >= 20) {
                 if (health < player.getMaxHealth()) {
                     this.regenTimer += tickDiff;
-                    if (this.regenTimer >= 10) {
+                    if (this.regenTimer >= fastInterval) {
                         this.regenTimer = 0;
                         float amount = Math.min(this.saturation, 6f);
                         this.player.heal(new EntityRegainHealthEvent(this.player, amount / 6f, EntityRegainHealthEvent.CAUSE_EATING));
@@ -200,7 +209,7 @@ public class PlayerFood {
                 }
             } else if (this.food >= 18) {
                 this.regenTimer += tickDiff;
-                if (this.regenTimer >= 80) {
+                if (this.regenTimer >= slowInterval) {
                     this.regenTimer = 0;
                     if (health < player.getMaxHealth()) {
                         this.player.heal(new EntityRegainHealthEvent(this.player, 1, EntityRegainHealthEvent.CAUSE_EATING));

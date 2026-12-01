@@ -121,6 +121,20 @@ public class WorldSettings extends OkaeriConfig {
     @Comment("Ванильные структуры (деревни, крепости и т.д.)")
     private StructureSettings structures = new StructureSettings();
 
+    @Setter(value = AccessLevel.NONE)
+    @CustomKey("natural-regeneration")
+    @Comment("Естественная регенерация здоровья от сытости")
+    private RegenerationSettings naturalRegeneration = new RegenerationSettings();
+
+    @Getter
+    @Setter
+    public static class RegenerationSettings extends OkaeriConfig {
+
+        @Comment({"Скорость регенерации. 1.0 = как в Java (1 HP за 4 сек при еде 18+, быстрее при насыщении),",
+                "2.0 = вдвое быстрее. Расход еды на 1 HP не меняется, ускоряется только время"})
+        private double speed = 2.0;
+    }
+
     @Getter
     @Setter
     public static class WorldBorderSettings extends OkaeriConfig {
