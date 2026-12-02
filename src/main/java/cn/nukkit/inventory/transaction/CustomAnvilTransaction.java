@@ -46,7 +46,8 @@ public class CustomAnvilTransaction extends InventoryTransaction {
             return null;
         }
         for (InventoryAction action : actions) {
-            Item taken = action.getSourceItem();
+            Item taken = action instanceof cn.nukkit.inventory.transaction.action.CraftingTakeResultAction
+                    && action.getSourceItem().isNull() ? action.getTargetItem() : action.getSourceItem();
             if (taken == null || taken.isNull() || !taken.equals(custom, true, false)) {
                 continue;
             }
@@ -56,6 +57,11 @@ public class CustomAnvilTransaction extends InventoryTransaction {
             }
             if (action instanceof RepairItemAction repair
                     && repair.getType() == NetworkInventoryAction.SOURCE_TYPE_ANVIL_RESULT) {
+                return anvil;
+            }
+            // the client may also report the output slot as a "crafting result"
+            if (action instanceof cn.nukkit.inventory.transaction.action.CraftingTakeResultAction
+                    && taken.equals(custom, true, true)) {
                 return anvil;
             }
         }
@@ -69,7 +75,8 @@ public class CustomAnvilTransaction extends InventoryTransaction {
 
     @Override
     protected boolean allowsServiceAction(InventoryAction action) {
-        return action instanceof RepairItemAction;
+        // the client may send vanilla "craft" bookkeeping actions, they are ignored: only real slots count
+        return !(action instanceof cn.nukkit.inventory.transaction.action.CreativeInventoryAction);
     }
 
     private void tell(String message) {
