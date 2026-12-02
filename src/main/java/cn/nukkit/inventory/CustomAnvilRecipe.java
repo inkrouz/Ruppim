@@ -34,16 +34,14 @@ public final class CustomAnvilRecipe {
             return null;
         }
         CompoundTag materialTag = material.getNamedTag();
-        if (!materialTag.contains("custom_ench")) {
+        // every book made by Item#addEnchantment carries an empty "custom_ench" list, so only a filled one counts
+        ListTag<CompoundTag> materialList = materialTag.getList("custom_ench", CompoundTag.class);
+        if (materialList.size() == 0) {
             // vanilla enchantments above the vanilla maximum (RuppimEnchants book-levels)
             return CustomBooks.compute(target, material);
         }
         // a book that also holds vanilla enchantments is handled by the vanilla path
         if (materialTag.contains("ench") && materialTag.getList("ench", CompoundTag.class).size() > 0) {
-            return null;
-        }
-        ListTag<CompoundTag> materialList = materialTag.getList("custom_ench", CompoundTag.class);
-        if (materialList.size() == 0) {
             return null;
         }
 

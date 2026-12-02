@@ -60,6 +60,11 @@ public class InventoryTransactionProcessor extends DataPacketProcessor<Inventory
             return;
         }
 
+        if (player.getWindowById(Player.ANVIL_WINDOW_ID) instanceof AnvilInventory) {
+            server.getLogger().info("Custom anvil raw: " + player.getName() + " type=" + packet.transactionType + " "
+                    + (packet.actions == null ? "no actions" : Arrays.toString(packet.actions)));
+        }
+
         InventoryTransactionPacket transactionPacket = packet;
         // Nasty hack because the client won't change the right packet in survival when creating netherite stuff,
         // so we are emulating what Mojang should be sending

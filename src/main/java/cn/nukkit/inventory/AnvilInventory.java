@@ -48,7 +48,7 @@ public class AnvilInventory extends FakeBlockUIComponent {
                 viewer.sendTip("§aСтоимость: " + result.cost() + " ур. §7(у вас " + viewer.getExperienceLevel() + ")");
             }
         } else if (this.getMaterialSlot().getId() == Item.ENCHANTED_BOOK && !this.getInputSlot().isNull()
-                && this.getMaterialSlot().hasCompoundTag() && this.getMaterialSlot().getNamedTag().contains("custom_ench")) {
+                && this.getMaterialSlot().hasCompoundTag() && this.getMaterialSlot().getNamedTag().getList("custom_ench", cn.nukkit.nbt.tag.CompoundTag.class).size() > 0) {
             for (Player viewer : this.getViewers()) {
                 viewer.getServer().getLogger().info("Custom anvil debug: no result for " + this.getInputSlot().getNamespaceId()
                         + " x" + this.getInputSlot().getCount() + " + book " + this.getMaterialSlot().getNamedTag());
