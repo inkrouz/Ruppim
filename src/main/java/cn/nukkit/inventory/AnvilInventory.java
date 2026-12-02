@@ -43,6 +43,10 @@ public class AnvilInventory extends FakeBlockUIComponent {
             this.customCost = result.cost();
             this.cost = result.cost();
             this.setItem(RESULT, result.item().clone(), true);
+            // the client knows nothing about this recipe and shows no price
+            for (Player viewer : this.getViewers()) {
+                viewer.sendTip("§aСтоимость: " + result.cost() + " ур. §7(у вас " + viewer.getExperienceLevel() + ")");
+            }
         } else if (this.customResult != null) {
             this.customResult = null;
             this.customCost = 0;

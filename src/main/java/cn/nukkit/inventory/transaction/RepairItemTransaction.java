@@ -53,28 +53,58 @@ public class RepairItemTransaction extends InventoryTransaction {
         }
     }
 
+    /**
+     * Ruppim: for a custom enchantment the server puts the result into the output slot itself, so the client
+     * reports that slot as taken (UI slot 50 is the anvil slot 2 or {@link AnvilInventory#RESULT}).
+     * Only the removal of the item counts, putting anything into that slot is never allowed.
+     */
+    @Override
+    protected boolean isVirtual(InventoryAction action) {
+        return action instanceof SlotChangeAction change && change.getInventory() instanceof AnvilInventory
+                && (change.getSlot() == 2 || change.getSlot() == AnvilInventory.RESULT)
+                && change.getTargetItem().isNull();
+    }
+
+    private boolean told;
+
+    private boolean reject(AnvilInventory anvil, String reason) {
+        // only for the custom recipe: a plain anvil failure is not worth a line in the log
+        if (anvil.getCustomResult() != null) {
+            this.source.getServer().getLogger().warning("Custom anvil: " + this.source.getName() + " was rejected: " + reason);
+        }
+        return false;
+    }
+
+    private void tell(String message) {
+        if (!this.told) {
+            this.told = true;
+            this.source.sendMessage(message);
+        }
+    }
+
     @Override
     public boolean canExecute() {
+        if (!(getSource().getWindowById(Player.ANVIL_WINDOW_ID) instanceof AnvilInventory anvilInventory)) {
+            return false;
+        }
         if (!super.canExecute()) {
-            return false;
+            return this.reject(anvilInventory, "the items of the transaction do not balance");
         }
-
-        Inventory inventory = getSource().getWindowById(Player.ANVIL_WINDOW_ID);
-        if (inventory == null) {
-            return false;
-        }
-        AnvilInventory anvilInventory = (AnvilInventory) inventory;
         if (!this.source.isCreative() && (this.invalid || this.outputItem == null || !this.slotsAreReal()
                 || !this.onlyCreates(this.outputItem, anvilInventory.getInputSlot(),
                 this.hasMaterial() ? anvilInventory.getMaterialSlot() : null))) {
-            return false;
+            return this.reject(anvilInventory, "the result is not made out of the used items");
         }
-        return !this.isError
-                && this.inputItem != null && this.outputItem != null
-                && this.inputItem.equals(anvilInventory.getInputSlot(), true, true)
-                && (!this.hasMaterial() || this.materialItem.equals(anvilInventory.getMaterialSlot(), true, true))
-                && this.inputItem.getCount() == this.outputItem.getCount()
-                && (this.matchCustomRecipe(anvilInventory) || this.checkRecipeValid());
+        if (this.isError || this.inputItem == null || this.outputItem == null) {
+            return this.reject(anvilInventory, "the transaction is incomplete");
+        }
+        if (!this.inputItem.equals(anvilInventory.getInputSlot(), true, true)
+                || (this.hasMaterial() && !this.materialItem.equals(anvilInventory.getMaterialSlot(), true, true))
+                || this.inputItem.getCount() != this.outputItem.getCount()) {
+            return this.reject(anvilInventory, "the items do not match the anvil slots");
+        }
+        return this.matchCustomRecipe(anvilInventory) || this.checkRecipeValid()
+                || this.reject(anvilInventory, "the result differs from the one made by the server");
     }
 
     /** Ruppim: anvil recipe for custom enchantments, computed on the server. */
@@ -84,7 +114,12 @@ public class RepairItemTransaction extends InventoryTransaction {
             return false;
         }
         int customCost = anvil.getCustomCost();
-        if (!this.source.isCreative() && (customCost > 39 || this.source.getExperienceLevel() < customCost)) {
+        if (!this.source.isCreative() && customCost > 39) {
+            this.tell("§cСлишком дорого: " + customCost + " ур. (максимум 39)");
+            return false;
+        }
+        if (!this.source.isCreative() && this.source.getExperienceLevel() < customCost) {
+            this.tell("§cНе хватает опыта: нужно " + customCost + " ур., у вас " + this.source.getExperienceLevel());
             return false;
         }
         this.cost = customCost;

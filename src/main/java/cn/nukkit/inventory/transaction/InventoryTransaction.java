@@ -172,12 +172,23 @@ public class InventoryTransaction {
         return false;
     }
 
+    /**
+     * Ruppim: a slot that only mirrors an output made by the server (for example the anvil result of a custom
+     * enchantment). The client reports it as taken, but it is neither validated nor counted for the balance.
+     */
+    protected boolean isVirtual(InventoryAction action) {
+        return false;
+    }
+
     // ---- Ruppim: item conservation for workbench transactions ----
 
     /** Every changed slot exists once and still holds what the client claims. */
     protected boolean slotsAreReal() {
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (InventoryAction action : this.actions) {
+            if (this.isVirtual(action)) {
+                continue;
+            }
             if (action instanceof SlotChangeAction change
                     && (!seen.add(System.identityHashCode(change.getInventory()) + ":" + change.getSlot())
                     || !change.isValid(this.source))) {
@@ -192,7 +203,8 @@ public class InventoryTransaction {
         int net = 0;
         for (InventoryAction action : this.actions) {
             boolean slot = action instanceof SlotChangeAction;
-            if (!slot && !(action instanceof cn.nukkit.inventory.transaction.action.DropItemAction)) {
+            if (this.isVirtual(action)
+                    || (!slot && !(action instanceof cn.nukkit.inventory.transaction.action.DropItemAction))) {
                 continue;
             }
             Item target = action.getTargetItem();
@@ -242,6 +254,9 @@ public class InventoryTransaction {
 
     protected boolean matchItems(List<Item> needItems, List<Item> haveItems) {
         for (InventoryAction action : this.actions) {
+            if (this.isVirtual(action)) {
+                continue;
+            }
             if (action.getTargetItem().getId() != Item.AIR) {
                 needItems.add(action.getTargetItem());
             }
