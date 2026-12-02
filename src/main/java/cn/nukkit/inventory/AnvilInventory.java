@@ -47,23 +47,22 @@ public class AnvilInventory extends FakeBlockUIComponent {
             for (Player viewer : this.getViewers()) {
                 viewer.sendTip("§aСтоимость: " + result.cost() + " ур. §7(у вас " + viewer.getExperienceLevel() + ")");
             }
-        } else if (this.getMaterialSlot().getId() == Item.ENCHANTED_BOOK && !this.getInputSlot().isNull()
-                && this.getMaterialSlot().hasCompoundTag() && this.getMaterialSlot().getNamedTag().getList("custom_ench", cn.nukkit.nbt.tag.CompoundTag.class).size() > 0) {
-            for (Player viewer : this.getViewers()) {
-                viewer.getServer().getLogger().info("Custom anvil debug: no result for " + this.getInputSlot().getNamespaceId()
-                        + " x" + this.getInputSlot().getCount() + " + book " + this.getMaterialSlot().getNamedTag());
-                break;
-            }
-            if (this.customResult != null) {
-                this.customResult = null;
-                this.customCost = 0;
-                this.clear(RESULT, true);
-            }
         } else if (this.customResult != null) {
             this.customResult = null;
             this.customCost = 0;
             this.clear(RESULT, true);
         }
+    }
+
+    private long takenAt;
+
+    /** The server has just handed out a custom result. */
+    public void markTaken() {
+        this.takenAt = System.currentTimeMillis();
+    }
+
+    public boolean recentlyTaken() {
+        return System.currentTimeMillis() - this.takenAt < 1500;
     }
 
     public Item getCustomResult() {

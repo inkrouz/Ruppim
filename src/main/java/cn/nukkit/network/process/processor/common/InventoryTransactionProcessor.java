@@ -60,11 +60,6 @@ public class InventoryTransactionProcessor extends DataPacketProcessor<Inventory
             return;
         }
 
-        if (player.getWindowById(Player.ANVIL_WINDOW_ID) instanceof AnvilInventory) {
-            server.getLogger().info("Custom anvil raw: " + player.getName() + " type=" + packet.transactionType + " "
-                    + (packet.actions == null ? "no actions" : Arrays.toString(packet.actions)));
-        }
-
         InventoryTransactionPacket transactionPacket = packet;
         // Nasty hack because the client won't change the right packet in survival when creating netherite stuff,
         // so we are emulating what Mojang should be sending
@@ -182,17 +177,12 @@ public class InventoryTransactionProcessor extends DataPacketProcessor<Inventory
 
         // Ruppim: the result of a custom anvil recipe (custom enchantments, over-level books, mixed potions) is made
         // by the server, so the client sends it as an ordinary slot move, not as a vanilla anvil transaction
-        if (player.getWindowById(Player.ANVIL_WINDOW_ID) instanceof AnvilInventory watched && watched.getCustomResult() != null) {
-            StringBuilder dump = new StringBuilder();
-            for (InventoryAction a : actions) {
-                dump.append("\n  ").append(a.getClass().getSimpleName());
-                if (a instanceof cn.nukkit.inventory.transaction.action.SlotChangeAction sc) {
-                    dump.append(" ").append(sc.getInventory().getClass().getSimpleName()).append("#").append(sc.getSlot());
-                }
-                dump.append(" ").append(a.getSourceItem().getNamespaceId()).append("x").append(a.getSourceItem().getCount())
-                        .append(" -> ").append(a.getTargetItem().getNamespaceId()).append("x").append(a.getTargetItem().getCount());
-            }
-            server.getLogger().info("Custom anvil debug: " + player.getName() + " sent a transaction (type " + transactionPacket.transactionType + ")" + dump);
+        // the client may still send the remaining parts of the craft that the server already finished
+        if (player.getWindowById(Player.ANVIL_WINDOW_ID) instanceof AnvilInventory finished
+                && finished.recentlyTaken() && CustomAnvilTransaction.isCraftPart(actions)) {
+            handle.setRepairItemTransaction(null);
+            player.setNeedSendInventory(true);
+            return;
         }
         AnvilInventory customAnvil = CustomAnvilTransaction.match(player, actions);
         if (customAnvil != null) {

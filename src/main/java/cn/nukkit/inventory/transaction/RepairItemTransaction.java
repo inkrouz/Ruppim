@@ -68,10 +68,6 @@ public class RepairItemTransaction extends InventoryTransaction {
     private boolean told;
 
     private boolean reject(AnvilInventory anvil, String reason) {
-        // only for the custom recipe: a plain anvil failure is not worth a line in the log
-        if (anvil.getCustomResult() != null) {
-            this.source.getServer().getLogger().warning("Custom anvil: " + this.source.getName() + " was rejected: " + reason);
-        }
         return false;
     }
 

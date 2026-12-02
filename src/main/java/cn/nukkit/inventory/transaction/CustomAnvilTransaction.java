@@ -45,6 +45,9 @@ public class CustomAnvilTransaction extends InventoryTransaction {
         if (custom == null) {
             return null;
         }
+        if (isCraftPart(actions)) {
+            return anvil;
+        }
         for (InventoryAction action : actions) {
             Item taken = action instanceof cn.nukkit.inventory.transaction.action.CraftingTakeResultAction
                     && action.getSourceItem().isNull() ? action.getTargetItem() : action.getSourceItem();
@@ -68,6 +71,19 @@ public class CustomAnvilTransaction extends InventoryTransaction {
         return null;
     }
 
+    /**
+     * The client crafts in several parts: when it takes the output it reports the use of the ingredients with these
+     * anvil actions. For a custom result this is all the server needs to know, the rest it does itself.
+     */
+    public static boolean isCraftPart(List<InventoryAction> actions) {
+        for (InventoryAction action : actions) {
+            if (action instanceof RepairItemAction) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The network layer reports the output slot as anvil slot 2, the server keeps it in {@link AnvilInventory#RESULT}. */
     private static boolean isResultSlot(int slot) {
         return slot == 2 || slot == AnvilInventory.RESULT;
@@ -87,7 +103,6 @@ public class CustomAnvilTransaction extends InventoryTransaction {
     }
 
     private boolean reject(String reason) {
-        this.source.getServer().getLogger().warning("Custom anvil: " + this.source.getName() + " was rejected: " + reason);
         return false;
     }
 
@@ -189,9 +204,16 @@ public class CustomAnvilTransaction extends InventoryTransaction {
 
     @Override
     public boolean execute() {
-        if (this.hasExecuted() || !this.canExecute()) {
+        if (this.hasExecuted()) {
             this.resend();
             return false;
+        }
+        if (!this.canExecute()) {
+            if (this.told) {
+                this.resend();
+                return false;
+            }
+            return this.grantDirectly();
         }
 
         Item input = this.anvil.getInputSlot().clone();
@@ -231,8 +253,61 @@ public class CustomAnvilTransaction extends InventoryTransaction {
             this.source.setExperience(this.source.getExperience(), this.source.getExperienceLevel() - event.getCost());
         }
 
+        this.anvil.markTaken();
         this.hasExecuted = true;
         this.resend();
+        return true;
+    }
+
+    /**
+     * The client did not say where the result goes (it reports the craft in parts, the destination comes in another
+     * part or not at all): the server takes the ingredients and the levels and puts the result into the inventory.
+     */
+    private boolean grantDirectly() {
+        Item input = this.anvil.getInputSlot().clone();
+        Item material = this.anvil.getMaterialSlot().clone();
+        CustomAnvilRecipe.Result fresh = CustomAnvilRecipe.compute(input, material);
+        if (fresh == null) {
+            this.resend();
+            return false;
+        }
+        if (!this.source.isCreative()) {
+            if (fresh.cost() > 39) {
+                this.tell("§cСлишком дорого: " + fresh.cost() + " ур. (максимум 39)");
+                this.resend();
+                return false;
+            }
+            if (this.source.getExperienceLevel() < fresh.cost()) {
+                this.tell("§cНе хватает опыта: нужно " + fresh.cost() + " ур., у вас " + this.source.getExperienceLevel());
+                this.resend();
+                return false;
+            }
+        }
+
+        RepairItemEvent event = new RepairItemEvent(this.anvil, input, fresh.item().clone(), material, fresh.cost(), this.source);
+        if (!event.call()) {
+            this.resend();
+            return true;
+        }
+
+        this.anvil.setItem(AnvilInventory.TARGET, Item.get(Item.AIR), true);
+        this.anvil.setItem(AnvilInventory.SACRIFICE, Item.get(Item.AIR), true);
+        this.anvil.clear(AnvilInventory.RESULT, true);
+
+        for (Item left : this.source.getInventory().addItem(fresh.item().clone())) {
+            this.source.getLevel().dropItem(this.source, left);
+        }
+
+        RepairItemTransaction.useAnvil(this.source, this.anvil);
+        if (!this.source.isCreative()) {
+            this.source.setExperience(this.source.getExperience(), this.source.getExperienceLevel() - event.getCost());
+        }
+
+        this.anvil.markTaken();
+        this.hasExecuted = true;
+        this.resend();
+        this.source.getInventory().sendContents(this.source);
+        this.source.getCursorInventory().sendContents(this.source);
         return true;
     }
 }
