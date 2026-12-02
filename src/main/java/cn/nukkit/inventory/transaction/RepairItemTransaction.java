@@ -154,8 +154,18 @@ public class RepairItemTransaction extends InventoryTransaction {
             }
         }
 
+        useAnvil(this.source, inventory);
+
+        if (!this.source.isCreative()) {
+            this.source.setExperience(this.source.getExperience(), this.source.getExperienceLevel() - event.getCost());
+        }
+        return true;
+    }
+
+    /** Anvil wear and the use sound after a successful repair or enchant. */
+    static void useAnvil(Player source, AnvilInventory inventory) {
         FakeBlockMenu holder = inventory.getHolder();
-        Block oldBlock = this.source.level.getBlock(holder.getFloorX(), holder.getFloorY(), holder.getFloorZ());
+        Block oldBlock = source.level.getBlock(holder.getFloorX(), holder.getFloorY(), holder.getFloorZ());
         if (oldBlock instanceof BlockAnvil) {
             int id = switch (oldBlock.getId()) {
                 case BlockID.ANVIL -> BlockID.CHIPPED_ANVIL;
@@ -163,25 +173,20 @@ public class RepairItemTransaction extends InventoryTransaction {
                 default -> BlockID.AIR;
             };
 
-            if (!this.source.isCreative() && ThreadLocalRandom.current().nextInt(100) < 12) {
+            if (!source.isCreative() && ThreadLocalRandom.current().nextInt(100) < 12) {
                 Block newBlock = Block.get(id);
                 newBlock.setDamage(oldBlock.getDamage());
-                AnvilDamageEvent ev = new AnvilDamageEvent(oldBlock, newBlock, DamageCause.USE, this.source);
+                AnvilDamageEvent ev = new AnvilDamageEvent(oldBlock, newBlock, DamageCause.USE, source);
                 if (ev.call()) {
-                    this.source.level.setBlock(oldBlock, ev.getNewBlock(), true);
+                    source.level.setBlock(oldBlock, ev.getNewBlock(), true);
                     if (id == Block.AIR) {
-                        this.source.level.addLevelEvent(oldBlock, LevelEventPacket.EVENT_SOUND_ANVIL_BREAK);
+                        source.level.addLevelEvent(oldBlock, LevelEventPacket.EVENT_SOUND_ANVIL_BREAK);
                     }
                 }
             }
 
-            this.source.level.addLevelEvent(oldBlock, LevelEventPacket.EVENT_SOUND_ANVIL_USE);
+            source.level.addLevelEvent(oldBlock, LevelEventPacket.EVENT_SOUND_ANVIL_USE);
         }
-
-        if (!this.source.isCreative()) {
-            this.source.setExperience(this.source.getExperience(), this.source.getExperienceLevel() - event.getCost());
-        }
-        return true;
     }
 
     @Override

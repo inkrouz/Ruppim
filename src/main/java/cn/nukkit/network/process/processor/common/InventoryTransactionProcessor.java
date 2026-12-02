@@ -175,6 +175,17 @@ public class InventoryTransactionProcessor extends DataPacketProcessor<Inventory
             return;
         }
 
+        // Ruppim: the result of a custom anvil recipe (custom enchantments, over-level books, mixed potions) is made
+        // by the server, so the client sends it as an ordinary slot move, not as a vanilla anvil transaction
+        AnvilInventory customAnvil = CustomAnvilTransaction.match(player, actions);
+        if (customAnvil != null) {
+            handle.setRepairItemTransaction(null);
+            if (!new CustomAnvilTransaction(player, actions, customAnvil).execute()) {
+                log.debug("Failed to take the custom anvil result for " + player.getName());
+            }
+            return;
+        }
+
         if (transactionPacket.isCraftingPart) {
             if (LoomTransaction.isIn(actions)) {
                 if (handle.getLoomTransaction() == null) {
