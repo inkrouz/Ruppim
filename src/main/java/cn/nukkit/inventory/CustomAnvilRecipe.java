@@ -19,7 +19,8 @@ public final class CustomAnvilRecipe {
     }
 
     /**
-     * @return result of combining an item with an enchanted book that holds custom enchantments, or null
+     * @return result of combining an item with an enchanted book that holds custom enchantments
+     * or vanilla enchantments above the vanilla maximum, or null
      */
     public static Result compute(Item target, Item material) {
         if (target == null || material == null || target.isNull() || material.isNull()) {
@@ -34,7 +35,8 @@ public final class CustomAnvilRecipe {
         }
         CompoundTag materialTag = material.getNamedTag();
         if (!materialTag.contains("custom_ench")) {
-            return null;
+            // vanilla enchantments above the vanilla maximum (RuppimEnchants book-levels)
+            return CustomBooks.compute(target, material);
         }
         // a book that also holds vanilla enchantments is handled by the vanilla path
         if (materialTag.contains("ench") && materialTag.getList("ench", CompoundTag.class).size() > 0) {

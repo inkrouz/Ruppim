@@ -11,8 +11,9 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * Books with levels above vanilla. The client cannot use them in the anvil,
- * so they are applied by tapping the book and then the item.
+ * Books with vanilla enchantments of a level above the vanilla maximum (for example Protection 5).
+ * They are applied in the anvil: {@link CustomAnvilRecipe} asks {@link #compute} for the result,
+ * the output slot is filled by {@link AnvilInventory}.
  * The levels and the items they fit are registered by a plugin (RuppimEnchants), nothing is hardcoded here.
  */
 public final class CustomBooks {
@@ -42,14 +43,13 @@ public final class CustomBooks {
         return RULES.get(id);
     }
 
-    /** @return the item with the book applied, or null if this is not possible */
-    public static Item apply(Item target, Item book) {
-        CustomAnvilRecipe.Result custom = CustomAnvilRecipe.compute(target, book);
-        if (custom != null) {
-            return custom.item();
-        }
-        if (target.isNull() || target.getCount() != 1 || book.getId() != Item.ENCHANTED_BOOK
-                || target.getId() == Item.ENCHANTED_BOOK) {
+    /**
+     * @return the item with the book applied and the anvil cost in levels,
+     * or null if this is not an over-level book or it does not fit the item
+     */
+    public static CustomAnvilRecipe.Result compute(Item target, Item book) {
+        if (target == null || book == null || target.isNull() || target.getCount() != 1
+                || book.getId() != Item.ENCHANTED_BOOK || target.getId() == Item.ENCHANTED_BOOK) {
             return null;
         }
         List<Enchantment> fromBook = new ArrayList<>();
@@ -61,16 +61,17 @@ public final class CustomBooks {
             overLevel |= enchantment.getLevel() > enchantment.getMaxLevel();
             fromBook.add(enchantment);
         }
-        // ordinary vanilla books keep using the anvil
+        // ordinary vanilla books keep using the vanilla anvil
         if (!overLevel) {
             return null;
         }
         Item result = target.clone();
+        int cost = 0;
         boolean changed = false;
         for (Enchantment enchantment : fromBook) {
             Rule rule = rule(enchantment.getId());
-            if (rule == null || !rule.fits().test(target)
-                    || result.getEnchantmentLevel(enchantment.getId()) >= enchantment.getLevel()) {
+            int current = result.getEnchantmentLevel(enchantment.getId());
+            if (rule == null || !rule.fits().test(target) || current >= enchantment.getLevel()) {
                 continue;
             }
             boolean compatible = true;
@@ -81,11 +82,25 @@ public final class CustomBooks {
                     break;
                 }
             }
-            if (compatible) {
-                result.addEnchantment(enchantment);
-                changed = true;
+            if (!compatible) {
+                continue;
             }
+            result.addEnchantment(enchantment);
+            int rarityFactor = switch (enchantment.getRarity()) {
+                case COMMON -> 1;
+                case UNCOMMON -> 2;
+                case RARE -> 4;
+                default -> 8;
+            };
+            // the enchantment comes from a book, so the factor is halved (like in vanilla)
+            cost += Math.max(1, rarityFactor / 2) * (enchantment.getLevel() - current);
+            changed = true;
         }
-        return changed ? result : null;
+        if (!changed) {
+            return null;
+        }
+        int baseCost = target.getRepairCost() + book.getRepairCost();
+        result.setRepairCost(2 * Math.max(target.getRepairCost(), book.getRepairCost()) + 1);
+        return new CustomAnvilRecipe.Result(result, baseCost + cost);
     }
 }
