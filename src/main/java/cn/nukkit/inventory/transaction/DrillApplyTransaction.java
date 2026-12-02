@@ -4,6 +4,7 @@ import cn.nukkit.Player;
 import cn.nukkit.inventory.CustomBooks;
 import cn.nukkit.inventory.PlayerCursorInventory;
 import cn.nukkit.inventory.PlayerInventory;
+import cn.nukkit.inventory.PlayerUIInventory;
 import cn.nukkit.inventory.transaction.action.InventoryAction;
 import cn.nukkit.inventory.transaction.action.SlotChangeAction;
 import cn.nukkit.item.Item;
@@ -43,9 +44,10 @@ public class DrillApplyTransaction extends InventoryTransaction {
 
     private static DrillApplyTransaction match(Player player, List<InventoryAction> actions,
                                                SlotChangeAction tool, SlotChangeAction book) {
-        // the clicked tool must be a real inventory slot; tapping a tool onto the book stays a normal swap
-        if (!(tool.getInventory() instanceof PlayerInventory)
-                || !(book.getInventory() instanceof PlayerInventory || book.getInventory() instanceof PlayerCursorInventory)) {
+        // the clicked tool must be a real inventory slot; tapping a tool onto the book stays a normal swap.
+        // On PC (mouse and keyboard) the book is first picked up into the cursor, and the client reports the cursor
+        // as slot 0 of the UI window (PlayerUIInventory), on touch devices the two stacks are swapped inside the inventory.
+        if (!(tool.getInventory() instanceof PlayerInventory) || !isBookPlace(book)) {
             return null;
         }
         Item toolItem = tool.getSourceItem();
@@ -58,6 +60,13 @@ public class DrillApplyTransaction extends InventoryTransaction {
         }
         Item result = CustomBooks.apply(toolItem, bookItem);
         return result == null ? null : new DrillApplyTransaction(player, actions, tool, book, result);
+    }
+
+    private static boolean isBookPlace(SlotChangeAction book) {
+        if (book.getInventory() instanceof PlayerInventory || book.getInventory() instanceof PlayerCursorInventory) {
+            return true;
+        }
+        return book.getInventory() instanceof PlayerUIInventory && book.getSlot() == 0;
     }
 
     @Override
