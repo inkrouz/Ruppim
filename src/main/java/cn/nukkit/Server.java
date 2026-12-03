@@ -477,6 +477,7 @@ public class Server {
         }
 
         cn.nukkit.ruppim.ItemCleaner.start(this);
+        cn.nukkit.ruppim.CustomAnvilMenu.register();
 
         Registries.RECIPE.buildPackets();
 

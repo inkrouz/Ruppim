@@ -10,7 +10,6 @@ import cn.nukkit.inventory.CustomBooks;
 import cn.nukkit.plugin.PluginBase;
 import cn.nukkit.registry.Registries;
 import su.ruppim.enchants.enchant.*;
-import su.ruppim.enchants.anvil.AnvilMenus;
 import su.ruppim.enchants.listener.BlockListener;
 import su.ruppim.enchants.listener.ChanceListener;
 import su.ruppim.enchants.listener.TrashListener;
@@ -47,15 +46,6 @@ public class RuppimEnchants extends PluginBase {
     }
 
     private TrashListener trash;
-    private AnvilMenus anvilMenus;
-
-    @Override
-    public void onDisable() {
-        if (this.anvilMenus != null) {
-            this.anvilMenus.closeAll();
-        }
-    }
-
     private Settings trashSettings() {
         return custom("trash");
     }
@@ -159,10 +149,6 @@ public class RuppimEnchants extends PluginBase {
         }
         if (isEnabled("vacuum")) {
             getServer().getScheduler().scheduleRepeatingTask(this, new VacuumTask(custom("vacuum")), 1);
-        }
-        if (getConfig().getBoolean("anvil-menu.enabled", true)) {
-            this.anvilMenus = new AnvilMenus(this, getConfig().getInt("anvil-menu.open-delay-ticks", 8));
-            getServer().getPluginManager().registerEvents(this.anvilMenus, this);
         }
         getServer().getPluginManager().registerEvents(new ProjectileListener(this), this);
         getServer().getPluginManager().registerEvents(new MoveListener(this), this);

@@ -3,12 +3,14 @@ package cn.nukkit.ruppim;
 import cn.nukkit.Player;
 import cn.nukkit.Server;
 import cn.nukkit.block.Block;
+import cn.nukkit.block.BlockAnvil;
 import cn.nukkit.blockentity.BlockEntity;
 import cn.nukkit.event.EventHandler;
 import cn.nukkit.event.EventPriority;
 import cn.nukkit.event.Listener;
 import cn.nukkit.event.inventory.InventoryTransactionEvent;
 import cn.nukkit.event.player.PlayerDeathEvent;
+import cn.nukkit.event.player.PlayerInteractEvent;
 import cn.nukkit.event.player.PlayerQuitEvent;
 import cn.nukkit.event.player.PlayerTeleportEvent;
 import cn.nukkit.inventory.AnvilInventory;
@@ -90,12 +92,12 @@ public final class CustomAnvilMenu extends ContainerInventory {
 
     /* ---------- entry points ---------- */
 
-    private static synchronized void register() {
+    public static synchronized void register() {
         if (registered) {
             return;
         }
         registered = true;
-        Server.getInstance().getPluginManager().registerEvents(new Events(), InternalPlugin.INSTANCE);
+        Server.getInstance().getEventBus().subscribe(new Events());
     }
 
     /** Moves the player from the real anvil to the custom menu, the items go with them. */
@@ -351,6 +353,36 @@ public final class CustomAnvilMenu extends ContainerInventory {
 
     private static final class Events implements Listener {
 
+        private final Map<UUID, Long> lastTap = new HashMap<>();
+
+        /** Tapping an anvil opens this menu instead of the vanilla screen. Sneaking keeps the vanilla anvil. */
+        @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+        public void onInteract(PlayerInteractEvent event) {
+            Player player = event.getPlayer();
+            if (event.getAction() != PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK || !(event.getBlock() instanceof BlockAnvil)
+                    || player.isSneaking() || player.isSpectator()) {
+                return;
+            }
+            event.setCancelled();
+            UUID id = player.getUniqueId();
+            long now = System.currentTimeMillis();
+            Long last = this.lastTap.put(id, now);
+            if ((last != null && now - last < 500) || !player.isAlive() || !player.isOnline()) {
+                return;
+            }
+            if (PENDING.containsKey(id)) {
+                return;
+            }
+            CustomAnvilMenu shown = MENUS.get(id);
+            if (shown != null) {
+                if (player.getWindowId(shown) != -1) {
+                    return;
+                }
+                MENUS.remove(id); // a stale entry: the window is not open any more
+            }
+            open(player, Item.get(Item.AIR), Item.get(Item.AIR));
+        }
+
         @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
         public void onTransaction(InventoryTransactionEvent event) {
             CustomAnvilMenu menu = null;
@@ -439,6 +471,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
         @EventHandler
         public void onQuit(PlayerQuitEvent event) {
             Player player = event.getPlayer();
+            this.lastTap.remove(player.getUniqueId());
             CustomAnvilMenu menu = active(player);
             if (menu != null) {
                 // the items go back into the inventory before it is saved
