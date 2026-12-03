@@ -123,7 +123,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
 
     /** Opens the menu with the given items already inside. */
     /** For commands and plugins: opens the custom anvil for the player, wherever they are. */
-    public static void open(Player player) {
+    public static void openFor(Player player) {
         open(player, Item.get(Item.AIR), Item.get(Item.AIR));
     }
 
@@ -455,7 +455,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
                 }
                 MENUS.remove(id); // a stale entry: the window is not open any more
             }
-            open(player);
+            openFor(player);
         }
 
         @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
