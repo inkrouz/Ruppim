@@ -110,4 +110,51 @@ public final class CustomAnvilRecipe {
         result.setRepairCost(2 * Math.max(target.getRepairCost(), material.getRepairCost()) + 1);
         return new Result(result, baseCost + cost);
     }
+
+    /**
+     * Why {@link #compute} gives nothing for these items, in words for the player. Null if there is nothing to explain
+     * (an empty slot) or the pair does have a result.
+     */
+    public static String explain(Item target, Item material) {
+        if (target == null || material == null || target.isNull() || material.isNull()) {
+            return null;
+        }
+        if (compute(target.clone(), material.clone()) != null) {
+            return null;
+        }
+        if (material.getId() != Item.ENCHANTED_BOOK || !material.hasCompoundTag()) {
+            return "Нужна книга зачарований";
+        }
+        if (target.getCount() != 1) {
+            return "Предмет должен быть один, а не стопка";
+        }
+        CompoundTag materialTag = material.getNamedTag();
+        ListTag<CompoundTag> list = materialTag.getList("custom_ench", CompoundTag.class);
+        if (list.size() == 0) {
+            return "Эта книга ничего не улучшает у этого предмета";
+        }
+        if (materialTag.contains("ench") && materialTag.getList("ench", CompoundTag.class).size() > 0) {
+            return "Книга с обычными и кастомными чарами не поддерживается";
+        }
+        boolean targetIsBook = target.getId() == Item.ENCHANTED_BOOK;
+        String reason = "Чары не подходят";
+        for (CompoundTag entry : list.getAll()) {
+            String id = entry.getString("id");
+            Enchantment enchantment = Enchantment.get(id);
+            if (enchantment == null) {
+                return "Чары " + id + " не зарегистрированы на сервере";
+            }
+            if (!targetIsBook && !enchantment.canEnchant(target)) {
+                return "Эти чары нельзя наложить на " + target.getName();
+            }
+            for (Enchantment present : target.getEnchantments()) {
+                if (!present.getIdentifier().toString().equals(enchantment.getIdentifier().toString())
+                        && !enchantment.isCompatibleWith(present)) {
+                    return "Чары несовместимы с уже имеющимися на предмете";
+                }
+            }
+            reason = "На предмете уже есть такие чары такого же или более высокого уровня";
+        }
+        return reason;
+    }
 }

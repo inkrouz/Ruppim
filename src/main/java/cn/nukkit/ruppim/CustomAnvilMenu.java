@@ -170,12 +170,27 @@ public final class CustomAnvilMenu extends ContainerInventory {
         return item != null && item.hasCompoundTag() && item.getNamedTag().contains(DECORATION);
     }
 
+    /** Item and book, whichever way round the player put them: {item, book, itemSlot, bookSlot}. */
+    private Object[] pair() {
+        Item a = this.getItem(FIRST);
+        Item b = this.getItem(SECOND);
+        if (a.getId() == Item.ENCHANTED_BOOK && !b.isNull() && b.getId() != Item.ENCHANTED_BOOK) {
+            return new Object[]{b, a, SECOND, FIRST};
+        }
+        return new Object[]{a, b, FIRST, SECOND};
+    }
+
     private void showResult() {
-        CustomAnvilRecipe.Result result = CustomAnvilRecipe.compute(this.getItem(FIRST), this.getItem(SECOND));
+        Object[] pair = this.pair();
+        CustomAnvilRecipe.Result result = CustomAnvilRecipe.compute((Item) pair[0], (Item) pair[1]);
         Item preview;
         if (result == null) {
             boolean any = !this.getItem(FIRST).isNull() && !this.getItem(SECOND).isNull();
             preview = decoration("minecraft:barrier", any ? "§r§cЭти предметы нельзя совместить" : "§r§7Результат");
+            String reason = any ? CustomAnvilRecipe.explain((Item) pair[0], (Item) pair[1]) : null;
+            if (reason != null) {
+                preview.setLore("§r§7" + reason);
+            }
         } else {
             preview = result.item().clone();
             List<String> lore = new ArrayList<>(List.of(preview.getLore()));
@@ -204,8 +219,11 @@ public final class CustomAnvilMenu extends ContainerInventory {
         }
         this.busy = true;
         try {
-            Item first = this.getItem(FIRST).clone();
-            Item second = this.getItem(SECOND).clone();
+            Object[] pair = this.pair();
+            Item first = ((Item) pair[0]).clone();
+            Item second = ((Item) pair[1]).clone();
+            int itemSlot = (int) pair[2];
+            int bookSlot = (int) pair[3];
             CustomAnvilRecipe.Result result = CustomAnvilRecipe.compute(first, second);
             if (result == null) {
                 return;
@@ -221,10 +239,10 @@ public final class CustomAnvilMenu extends ContainerInventory {
                 }
             }
             // take the ingredients and the levels first, then hand out the result
-            this.setItem(FIRST, Item.get(Item.AIR), false);
+            this.setItem(itemSlot, Item.get(Item.AIR), false);
             Item rest = second.clone();
             rest.setCount(rest.getCount() - 1);
-            this.setItem(SECOND, rest.getCount() > 0 ? rest : Item.get(Item.AIR), false);
+            this.setItem(bookSlot, rest.getCount() > 0 ? rest : Item.get(Item.AIR), false);
             if (!this.owner.isCreative()) {
                 this.owner.setExperience(this.owner.getExperience(), this.owner.getExperienceLevel() - result.cost());
             }
