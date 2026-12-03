@@ -66,6 +66,16 @@ public class CustomAnvilRecipeDiagnosticTest {
         this.step("init ITEM_LEGACY", () -> { Registries.ITEM_LEGACY.init(); return "ok"; });
         this.step("init ITEM", () -> { Registries.ITEM.init(); return "ok"; });
 
+        this.step("fake Server", () -> {
+            java.lang.reflect.Field unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+            unsafeField.setAccessible(true);
+            sun.misc.Unsafe unsafe = (sun.misc.Unsafe) unsafeField.get(null);
+            Object server = unsafe.allocateInstance(cn.nukkit.Server.class);
+            java.lang.reflect.Field instance = cn.nukkit.Server.class.getDeclaredField("instance");
+            instance.setAccessible(true);
+            instance.set(null, server);
+            return "ok";
+        });
         this.step("register drill", () -> { Registries.ENCHANTMENT.registerCustom(new Drill(), false); return "ok"; });
 
         Item pickaxe = this.step("netherite pickaxe", () -> Item.fromString("minecraft:netherite_pickaxe"));
