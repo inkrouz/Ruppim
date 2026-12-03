@@ -122,9 +122,14 @@ public final class CustomAnvilMenu extends ContainerInventory {
 
     /** Opens the menu with the given items already inside. */
     public static void open(Player player, Item first, Item second) {
+        open(player, first, second, null);
+    }
+
+    /** Opens the menu in place of the anvil that was tapped: the client shows the container where the anvil stands. */
+    public static void open(Player player, Item first, Item second, Vector3 anvil) {
         register();
         UUID id = player.getUniqueId();
-        Vector3 at = findPlace(player);
+        Vector3 at = anvil != null && !chestNear(player.getLevel(), anvil) ? anvil : findPlace(player);
         CustomAnvilMenu menu = new CustomAnvilMenu(player, new Holder(at), first, second);
         PENDING.put(id, menu);
         menu.sendChest();
@@ -318,6 +323,18 @@ public final class CustomAnvilMenu extends ContainerInventory {
         return new Vector3(px, Math.max(minY, Math.min(maxY, py + 2)), pz);
     }
 
+    /** A real chest next to the fake one would be joined with it into a double chest. */
+    private static boolean chestNear(Level level, Vector3 pos) {
+        Block block = level.getBlock(pos);
+        for (BlockFace side : BlockFace.values()) {
+            int id = level.getBlock(block.getSideVec(side)).getId();
+            if (id == Block.CHEST || id == Block.TRAPPED_CHEST) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean isFree(Level level, Vector3 pos, boolean airOnly) {
         Block block = level.getBlock(pos);
         if (airOnly && block.getId() != 0) {
@@ -380,7 +397,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
                 }
                 MENUS.remove(id); // a stale entry: the window is not open any more
             }
-            open(player, Item.get(Item.AIR), Item.get(Item.AIR));
+            open(player, Item.get(Item.AIR), Item.get(Item.AIR), event.getBlock());
         }
 
         @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
