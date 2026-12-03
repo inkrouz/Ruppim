@@ -6,11 +6,13 @@ import cn.nukkit.item.enchantment.EnchantmentRarity;
 import cn.nukkit.item.enchantment.EnchantmentType;
 import cn.nukkit.registry.Registries;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.TestFactory;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.stream.Stream;
 
 /** Diagnostic: runs the anvil recipe on the same data the players use and reports what comes out. */
 public class CustomAnvilRecipeDiagnosticTest {
@@ -52,8 +54,8 @@ public class CustomAnvilRecipeDiagnosticTest {
         return r.item().getNamespaceId() + " cost=" + r.cost() + " nbt=" + r.item().getNamedTag();
     }
 
-    @Test
-    public void diagnose() {
+    @TestFactory
+    public Stream<DynamicTest> diagnose() {
         this.step("init BLOCK_TO_ITEM", () -> { Registries.BLOCK_TO_ITEM.init(); return "ok"; });
         this.step("init EFFECT", () -> { Registries.EFFECT.init(); return "ok"; });
         this.step("init POTION", () -> { Registries.POTION.init(); return "ok"; });
@@ -90,6 +92,13 @@ public class CustomAnvilRecipeDiagnosticTest {
         this.step("prot book nbt", () -> prot.getNamedTag());
         this.step("compute helmet+prot", () -> show(CustomAnvilRecipe.compute(helmet.clone(), prot.clone())));
 
-        Assertions.fail("REPORT: " + String.join(" | ", this.report).replace('\n', ' ').replace('\r', ' '));
+        String all = String.join(" | ", this.report).replace('\n', ' ').replace('\r', ' ');
+        List<DynamicTest> tests = new ArrayList<>();
+        int n = 0;
+        for (int i = 0; i < all.length(); i += 650) {
+            String part = all.substring(i, Math.min(all.length(), i + 650));
+            tests.add(DynamicTest.dynamicTest("R" + (++n) + " " + part, () -> Assertions.fail("diagnostic")));
+        }
+        return tests.stream();
     }
 }
