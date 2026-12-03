@@ -70,11 +70,27 @@ public final class AnvilMenus implements Listener {
         if (!player.isAlive() || !player.isOnline()) {
             return;
         }
-        AnvilMenu menu = new AnvilMenu(player, new AnvilMenu.Holder(anvil));
-        this.menus.put(player.getUniqueId(), menu);
-        menu.sendBlock();
-        // the client needs a moment to create the block before its window can be opened
-        this.later(() -> this.show(player, menu), this.openDelay);
+        try {
+            AnvilMenu menu = new AnvilMenu(player, new AnvilMenu.Holder(anvil));
+            // the entry must go away when the window is closed, otherwise the anvil never opens again
+            menu.whenClosed(() -> this.menus.remove(player.getUniqueId(), menu));
+            this.menus.put(player.getUniqueId(), menu);
+            menu.sendBlock();
+            // the client needs a moment to create the block before its window can be opened
+            this.later(() -> this.show(player, menu), this.openDelay);
+        } catch (RuntimeException e) {
+            this.plugin.getLogger().warning("The anvil menu could not be opened: " + e);
+            this.menus.remove(player.getUniqueId());
+            this.showVanilla(player, anvil);
+        }
+    }
+
+    /** The menu failed: the player still gets the usual anvil. */
+    private void showVanilla(Player player, Vector3 at) {
+        Block block = player.getLevel().getBlock(at);
+        if (player.isOnline() && player.isAlive() && block instanceof BlockAnvil) {
+            block.onActivate(Item.get(Item.AIR), player);
+        }
     }
 
     private void show(Player player, AnvilMenu menu) {
@@ -92,7 +108,7 @@ public final class AnvilMenus implements Listener {
         if (player.addWindow(menu) == -1) {
             this.menus.remove(player.getUniqueId());
             menu.restoreBlock();
-            player.sendMessage("§cНе удалось открыть наковальню, закройте инвентарь и повторите");
+            this.showVanilla(player, menu.position());
         }
     }
 

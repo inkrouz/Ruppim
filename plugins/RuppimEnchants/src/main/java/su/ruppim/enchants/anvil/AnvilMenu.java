@@ -59,6 +59,12 @@ final class AnvilMenu extends ContainerInventory {
     private final Level level;
     private final Holder position;
     private boolean closed;
+    private Runnable closeHook;
+
+    /** Called once when the owner has closed the window, however it was closed. */
+    void whenClosed(Runnable hook) {
+        this.closeHook = hook;
+    }
 
     AnvilMenu(Player owner, Holder position) {
         super(position, InventoryType.HOPPER);
@@ -266,6 +272,9 @@ final class AnvilMenu extends ContainerInventory {
             return;
         }
         this.closed = true;
+        if (this.closeHook != null) {
+            this.closeHook.run();
+        }
         // whatever is left in the inputs goes back to the player
         for (Item item : this.takeInputs()) {
             for (Item left : who.getInventory().addItem(item)) {
