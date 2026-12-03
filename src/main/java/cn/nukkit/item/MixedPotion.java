@@ -131,6 +131,6 @@ public final class MixedPotion {
         result.setNamedTag(tag);
         result.setCustomName("§r§dСмешанное зелье");
         result.setLore(lore.toArray(new String[0]));
-        return new CustomAnvilRecipe.Result(result, COST);
+        return new CustomAnvilRecipe.Result(result, COST, second.getCount());
     }
 }

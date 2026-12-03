@@ -12,7 +12,11 @@ import cn.nukkit.nbt.tag.ListTag;
  */
 public final class CustomAnvilRecipe {
 
-    public record Result(Item item, int cost) {
+    /** @param materialUsed how many items of the second slot the recipe uses up */
+    public record Result(Item item, int cost, int materialUsed) {
+        public Result(Item item, int cost) {
+            this(item, cost, 1);
+        }
     }
 
     private CustomAnvilRecipe() {
@@ -122,8 +126,12 @@ public final class CustomAnvilRecipe {
         if (compute(target.clone(), material.clone()) != null) {
             return null;
         }
+        if (target instanceof cn.nukkit.item.ItemPotion && material instanceof cn.nukkit.item.ItemPotion) {
+            return target.getCount() != material.getCount()
+                    ? "Зелий в обоих слотах должно быть поровну" : "Эти зелья нельзя смешать";
+        }
         if (material.getId() != Item.ENCHANTED_BOOK || !material.hasCompoundTag()) {
-            return "Нужна книга зачарований";
+            return "Слева предмет, справа книга, материал или такой же предмет";
         }
         if (target.getCount() != 1) {
             return "Предмет должен быть один, а не стопка";

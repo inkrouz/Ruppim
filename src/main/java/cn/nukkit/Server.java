@@ -477,8 +477,7 @@ public class Server {
         }
 
         cn.nukkit.ruppim.ItemCleaner.start(this);
-        // tapping an anvil (or any plugin/command that opens one) opens the custom anvil menu, its fake chest is hidden
-        // in the ground; sneaking on an anvil keeps the vanilla one
+        // the custom anvil menu replaces the vanilla anvil: on tapping the block and for plugins/commands that open one
         cn.nukkit.ruppim.CustomAnvilMenu.register();
 
         Registries.RECIPE.buildPackets();

@@ -215,7 +215,7 @@ public class RepairItemTransaction extends InventoryTransaction {
         } else if (this.hasMaterial()) {
             baseRepairCost += this.materialItem.getRepairCost();
 
-            if (this.inputItem.getMaxDurability() != -1 && this.matchRepairItem()) {
+            if (this.inputItem.getMaxDurability() != -1 && matchRepairItem(this.inputItem.getId(), this.materialItem.getId())) {
                 int maxRepairDamage = this.inputItem.getMaxDurability() / 4;
                 int repairDamage = Math.min(this.inputItem.getDamage(), maxRepairDamage);
                 if (repairDamage <= 0) {
@@ -389,26 +389,26 @@ public class RepairItemTransaction extends InventoryTransaction {
         return false;
     }
 
-    private boolean matchRepairItem() {
-        switch (this.inputItem.getId()) {
+    public static boolean matchRepairItem(int input, int material) {
+        switch (input) {
             case Item.LEATHER_CAP:
             case Item.LEATHER_TUNIC:
             case Item.LEATHER_PANTS:
             case Item.LEATHER_BOOTS:
-                return this.materialItem.getId() == Item.LEATHER;
+                return material == Item.LEATHER;
             case Item.WOODEN_SWORD:
             case Item.WOODEN_PICKAXE:
             case Item.WOODEN_SHOVEL:
             case Item.WOODEN_AXE:
             case Item.WOODEN_HOE:
             case Item.SHIELD:
-                return this.materialItem.getId() == Item.PLANKS;
+                return material == Item.PLANKS;
             case Item.STONE_SWORD:
             case Item.STONE_PICKAXE:
             case Item.STONE_SHOVEL:
             case Item.STONE_AXE:
             case Item.STONE_HOE:
-                return this.materialItem.getId() == Item.COBBLESTONE;
+                return material == Item.COBBLESTONE;
             case Item.IRON_SWORD:
             case Item.IRON_PICKAXE:
             case Item.IRON_SHOVEL:
@@ -422,7 +422,7 @@ public class RepairItemTransaction extends InventoryTransaction {
             case Item.CHAIN_CHESTPLATE:
             case Item.CHAIN_LEGGINGS:
             case Item.CHAIN_BOOTS:
-                return this.materialItem.getId() == Item.IRON_INGOT;
+                return material == Item.IRON_INGOT;
             case Item.GOLD_SWORD:
             case Item.GOLD_PICKAXE:
             case Item.GOLD_SHOVEL:
@@ -432,7 +432,7 @@ public class RepairItemTransaction extends InventoryTransaction {
             case Item.GOLD_CHESTPLATE:
             case Item.GOLD_LEGGINGS:
             case Item.GOLD_BOOTS:
-                return this.materialItem.getId() == Item.GOLD_INGOT;
+                return material == Item.GOLD_INGOT;
             case Item.DIAMOND_SWORD:
             case Item.DIAMOND_PICKAXE:
             case Item.DIAMOND_SHOVEL:
@@ -442,7 +442,7 @@ public class RepairItemTransaction extends InventoryTransaction {
             case Item.DIAMOND_CHESTPLATE:
             case Item.DIAMOND_LEGGINGS:
             case Item.DIAMOND_BOOTS:
-                return this.materialItem.getId() == Item.DIAMOND;
+                return material == Item.DIAMOND;
             case Item.NETHERITE_SWORD:
             case Item.NETHERITE_PICKAXE:
             case Item.NETHERITE_SHOVEL:
@@ -452,11 +452,11 @@ public class RepairItemTransaction extends InventoryTransaction {
             case Item.NETHERITE_CHESTPLATE:
             case Item.NETHERITE_LEGGINGS:
             case Item.NETHERITE_BOOTS:
-                return this.materialItem.getId() == Item.NETHERITE_INGOT;
+                return material == Item.NETHERITE_INGOT;
             case Item.TURTLE_SHELL:
-                return this.materialItem.getId() == Item.SCUTE;
+                return material == Item.SCUTE;
             case Item.ELYTRA:
-                return this.materialItem.getId() == Item.PHANTOM_MEMBRANE;
+                return material == Item.PHANTOM_MEMBRANE;
         }
         return false;
     }

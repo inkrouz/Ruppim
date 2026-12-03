@@ -53,6 +53,7 @@ public abstract class ContainerInventory extends BaseInventory {
             pk.entityId = ((Entity) holder).getId();
         }
 
+        this.editOpenPacket(pk);
         who.dataPacket(pk);
 
         this.sendContents(who);
@@ -60,6 +61,10 @@ public abstract class ContainerInventory extends BaseInventory {
         if (canCauseVibration() && holder instanceof Vector3 vector3) {
             who.level.getVibrationManager().callVibrationEvent(new VibrationEvent(who, vector3.add(0.5, 0.5, 0.5), VanillaVibrationTypes.CONTAINER_OPEN));
         }
+    }
+
+    /** Lets a window without a block or a real entity behind it say what it is attached to. */
+    protected void editOpenPacket(ContainerOpenPacket pk) {
     }
 
     @Override
