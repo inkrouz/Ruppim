@@ -477,7 +477,8 @@ public class Server {
         }
 
         cn.nukkit.ruppim.ItemCleaner.start(this);
-        cn.nukkit.ruppim.CustomAnvilMenu.register();
+        // the chest-shaped anvil menu (cn.nukkit.ruppim.CustomAnvilMenu) is off: the real anvil is used,
+        // CustomAnvilMenu.register() turns the tap-to-open menu on again
 
         Registries.RECIPE.buildPackets();
 
