@@ -477,8 +477,8 @@ public class Server {
         }
 
         cn.nukkit.ruppim.ItemCleaner.start(this);
-        // the chest-shaped anvil menu (cn.nukkit.ruppim.CustomAnvilMenu) is off: the real anvil is used,
-        // CustomAnvilMenu.register() turns the tap-to-open menu on again
+        // tapping an anvil opens the form menu for custom enchantments (no fake block); sneaking keeps the vanilla anvil
+        cn.nukkit.ruppim.AnvilForms.register();
 
         Registries.RECIPE.buildPackets();
 
