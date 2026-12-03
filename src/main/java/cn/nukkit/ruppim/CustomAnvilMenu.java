@@ -71,6 +71,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
     private final Holder position;
     private boolean closed;
     private boolean busy;
+    private boolean takePending;
 
     private CustomAnvilMenu(Player owner, Holder position, Item first, Item second) {
         super(position, InventoryType.CHEST);
@@ -210,6 +211,33 @@ public final class CustomAnvilMenu extends ContainerInventory {
         if (!this.closed && (index == FIRST || index == SECOND)) {
             this.showResult();
         }
+    }
+
+    /**
+     * A click on the result slot. It is handled before the usual transaction checks: the client's copy of the preview
+     * may differ from the server's one, the whole transaction was then refused and the menu never heard of the click.
+     * Nothing the client sent is used, only the fact of the click.
+     *
+     * @return true if these actions are a click on the result of a custom anvil menu
+     */
+    public static boolean takeResult(Player player, List<InventoryAction> actions) {
+        for (InventoryAction action : actions) {
+            if (action instanceof SlotChangeAction change && change.getInventory() instanceof CustomAnvilMenu menu
+                    && change.getSlot() == RESULT) {
+                if (menu.owner == player && !menu.closed && !menu.takePending) {
+                    menu.takePending = true;
+                    Server.getInstance().getScheduler().scheduleDelayedTask(InternalPlugin.INSTANCE, () -> {
+                        menu.takePending = false;
+                        menu.combine();
+                        player.getInventory().sendContents(player);
+                        player.getCursorInventory().sendContents(player);
+                        menu.sendContents(player);
+                    }, 1);
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Takes the result: everything is computed here, nothing comes from the client. */

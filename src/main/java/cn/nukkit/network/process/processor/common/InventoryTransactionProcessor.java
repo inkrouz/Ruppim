@@ -175,6 +175,11 @@ public class InventoryTransactionProcessor extends DataPacketProcessor<Inventory
             return;
         }
 
+        // Ruppim: a click on the result of the custom anvil menu is done by the server, whatever the client claims
+        if (cn.nukkit.ruppim.CustomAnvilMenu.takeResult(player, actions)) {
+            return;
+        }
+
         // Ruppim: the result of a custom anvil recipe (custom enchantments, over-level books, mixed potions) is made
         // by the server, so the client sends it as an ordinary slot move, not as a vanilla anvil transaction
         // the client may still send the remaining parts of the craft that the server already finished
