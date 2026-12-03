@@ -477,8 +477,9 @@ public class Server {
         }
 
         cn.nukkit.ruppim.ItemCleaner.start(this);
-        // tapping an anvil opens the form menu for custom enchantments (no fake block); sneaking keeps the vanilla anvil
-        cn.nukkit.ruppim.AnvilForms.register();
+        // tapping an anvil (or any plugin/command that opens one) opens the custom anvil menu, its fake chest is hidden
+        // in the ground; sneaking on an anvil keeps the vanilla one
+        cn.nukkit.ruppim.CustomAnvilMenu.register();
 
         Registries.RECIPE.buildPackets();
 

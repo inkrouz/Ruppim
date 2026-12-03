@@ -9,6 +9,7 @@ import cn.nukkit.event.EventHandler;
 import cn.nukkit.event.EventPriority;
 import cn.nukkit.event.Listener;
 import cn.nukkit.event.inventory.InventoryTransactionEvent;
+import cn.nukkit.event.inventory.InventoryOpenEvent;
 import cn.nukkit.event.player.PlayerDeathEvent;
 import cn.nukkit.event.player.PlayerInteractEvent;
 import cn.nukkit.event.player.PlayerQuitEvent;
@@ -121,15 +122,18 @@ public final class CustomAnvilMenu extends ContainerInventory {
     }
 
     /** Opens the menu with the given items already inside. */
-    public static void open(Player player, Item first, Item second) {
-        open(player, first, second, null);
+    /** For commands and plugins: opens the custom anvil for the player, wherever they are. */
+    public static void open(Player player) {
+        open(player, Item.get(Item.AIR), Item.get(Item.AIR));
     }
 
-    /** Opens the menu in place of the anvil that was tapped: the client shows the container where the anvil stands. */
-    public static void open(Player player, Item first, Item second, Vector3 anvil) {
+    public static void open(Player player, Item first, Item second) {
         register();
         UUID id = player.getUniqueId();
-        Vector3 at = anvil != null && !chestNear(player.getLevel(), anvil) ? anvil : findPlace(player);
+        Vector3 at = findHidden(player);
+        if (at == null) {
+            at = findPlace(player);
+        }
         CustomAnvilMenu menu = new CustomAnvilMenu(player, new Holder(at), first, second);
         PENDING.put(id, menu);
         menu.sendChest();
@@ -323,16 +327,45 @@ public final class CustomAnvilMenu extends ContainerInventory {
         return new Vector3(px, Math.max(minY, Math.min(maxY, py + 2)), pz);
     }
 
-    /** A real chest next to the fake one would be joined with it into a double chest. */
-    private static boolean chestNear(Level level, Vector3 pos) {
-        Block block = level.getBlock(pos);
-        for (BlockFace side : BlockFace.values()) {
-            int id = level.getBlock(block.getSideVec(side)).getId();
-            if (id == Block.CHEST || id == Block.TRAPPED_CHEST) {
-                return true;
+    /**
+     * The fake chest goes into the ground under the player, between solid blocks on every side: nobody can see it,
+     * not even the player. Null if there is no such place (caves, water, a platform in the air).
+     */
+    private static Vector3 findHidden(Player player) {
+        Level level = player.getLevel();
+        int px = player.getFloorX();
+        int py = player.getFloorY();
+        int pz = player.getFloorZ();
+        int minY = level.getMinBlockY() + 1;
+        int maxY = level.getMaxBlockY() - 1;
+        int[][] ring = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int dy = -2; dy >= -5; --dy) {
+            int y = py + dy;
+            if (y < minY || y > maxY) {
+                continue;
+            }
+            for (int[] r : ring) {
+                Vector3 pos = new Vector3(px + r[0], y, pz + r[1]);
+                if (buried(level, pos)) {
+                    return pos;
+                }
             }
         }
-        return false;
+        return null;
+    }
+
+    private static boolean buried(Level level, Vector3 pos) {
+        Block block = level.getBlock(pos);
+        if (block.getId() == 0 || !block.isSolid() || block.isTransparent() || level.getBlockEntity(pos) != null) {
+            return false;
+        }
+        for (BlockFace side : BlockFace.values()) {
+            Block next = level.getBlock(block.getSideVec(side));
+            if (!next.isSolid() || next.isTransparent() || next.getId() == Block.CHEST || next.getId() == Block.TRAPPED_CHEST) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isFree(Level level, Vector3 pos, boolean airOnly) {
@@ -372,15 +405,40 @@ public final class CustomAnvilMenu extends ContainerInventory {
 
         private final Map<UUID, Long> lastTap = new HashMap<>();
 
+        private final Map<UUID, Long> vanillaTap = new HashMap<>();
+
         /** Tapping an anvil opens this menu instead of the vanilla screen. Sneaking keeps the vanilla anvil. */
         @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
         public void onInteract(PlayerInteractEvent event) {
             Player player = event.getPlayer();
             if (event.getAction() != PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK || !(event.getBlock() instanceof BlockAnvil)
-                    || player.isSneaking() || player.isSpectator()) {
+                    || player.isSpectator()) {
+                return;
+            }
+            if (player.isSneaking()) {
+                this.vanillaTap.put(player.getUniqueId(), System.currentTimeMillis());
                 return;
             }
             event.setCancelled();
+            this.show(player);
+        }
+
+        /** Commands and plugins that open an anvil (like /anvil) get the custom one, wherever the player is. */
+        @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+        public void onOpen(InventoryOpenEvent event) {
+            if (!(event.getInventory() instanceof AnvilInventory)) {
+                return;
+            }
+            Player player = event.getPlayer();
+            Long tapped = this.vanillaTap.get(player.getUniqueId());
+            if (tapped != null && System.currentTimeMillis() - tapped < 1500) {
+                return; // the player sneaked on an anvil: the vanilla one is wanted
+            }
+            event.setCancelled();
+            this.show(player);
+        }
+
+        private void show(Player player) {
             UUID id = player.getUniqueId();
             long now = System.currentTimeMillis();
             Long last = this.lastTap.put(id, now);
@@ -397,7 +455,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
                 }
                 MENUS.remove(id); // a stale entry: the window is not open any more
             }
-            open(player, Item.get(Item.AIR), Item.get(Item.AIR), event.getBlock());
+            open(player);
         }
 
         @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -489,6 +547,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
         public void onQuit(PlayerQuitEvent event) {
             Player player = event.getPlayer();
             this.lastTap.remove(player.getUniqueId());
+            this.vanillaTap.remove(player.getUniqueId());
             CustomAnvilMenu menu = active(player);
             if (menu != null) {
                 // the items go back into the inventory before it is saved
