@@ -24,8 +24,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Replaces the anvil screen: a small window of five slots opened at the anvil itself.
- * [item] [book or potion] [button: vanilla anvil] [glass] [result]. Nothing else can be put in or taken out.
+ * Replaces the anvil screen: a small window of five slots.
+ * [item] [book or potion] [result] [glass] [glass, or the button of the vanilla anvil].
+ * Nothing else can be put in or taken out.
  * <p>
  * The vanilla client decides the result of its own anvil and knows nothing about custom enchantments,
  * so the result is made by the server ({@link CustomAnvilRecipe}).
@@ -34,9 +35,10 @@ final class AnvilMenu extends ContainerInventory {
 
     static final int FIRST = 0;
     static final int SECOND = 1;
-    static final int BUTTON = 2;
+    static final int RESULT = 2;
     private static final int GLASS = 3;
-    static final int RESULT = 4;
+    /** at a real anvil: the button of the vanilla anvil, otherwise glass */
+    static final int BUTTON = 4;
 
     private static final int MAX_LEVELS = 39;
     private static final String DECORATION = "ruppimMenu";
@@ -58,17 +60,29 @@ final class AnvilMenu extends ContainerInventory {
     private final Player owner;
     private final Level level;
     private final Holder position;
+    private final boolean real;
     private boolean closed;
 
-    AnvilMenu(Player owner, Holder position) {
+    /**
+     * @param real true if the window is opened at a real anvil (the fake block takes its place for a moment),
+     *             false if it is opened by a command: the fake block is then hidden in the ground
+     */
+    AnvilMenu(Player owner, Holder position, boolean real) {
         super(position, InventoryType.HOPPER);
         position.menu = this;
         this.owner = owner;
         this.level = owner.getLevel();
         this.position = position;
-        this.setItem(BUTTON, decoration("minecraft:anvil", "§r§eОбычная наковальня", "§r§7Починка, переименование и обычные чары"), false);
+        this.real = real;
         this.setItem(GLASS, decoration("minecraft:gray_stained_glass_pane", "§r ", null), false);
+        this.setItem(BUTTON, real
+                ? decoration("minecraft:anvil", "§r§eОбычная наковальня", "§r§7Починка, переименование и обычные чары")
+                : decoration("minecraft:gray_stained_glass_pane", "§r ", null), false);
         this.showResult();
+    }
+
+    boolean hasButton() {
+        return this.real;
     }
 
     Level level() {

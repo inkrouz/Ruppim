@@ -7,35 +7,42 @@ import cn.nukkit.event.EventHandler;
 import cn.nukkit.event.EventPriority;
 import cn.nukkit.event.Listener;
 import cn.nukkit.event.inventory.CraftItemEvent;
+import cn.nukkit.event.inventory.InventoryOpenEvent;
 import cn.nukkit.event.inventory.InventoryTransactionEvent;
 import cn.nukkit.event.player.PlayerDeathEvent;
-import cn.nukkit.event.player.PlayerInteractEvent;
 import cn.nukkit.event.player.PlayerQuitEvent;
 import cn.nukkit.event.player.PlayerTeleportEvent;
+import cn.nukkit.inventory.AnvilInventory;
 import cn.nukkit.inventory.transaction.action.InventoryAction;
 import cn.nukkit.inventory.transaction.action.SlotChangeAction;
 import cn.nukkit.item.Item;
+import cn.nukkit.level.Level;
+import cn.nukkit.level.Position;
+import cn.nukkit.math.BlockFace;
 import cn.nukkit.math.Vector3;
 import cn.nukkit.plugin.Plugin;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * Tapping an anvil opens {@link AnvilMenu} instead of the vanilla anvil screen
- * (custom enchantments, enchantments above the vanilla maximum and potion mixing). Sneaking keeps the vanilla screen,
- * and the button in the menu opens it as well.
+ * Replaces the vanilla anvil screen with {@link AnvilMenu} (custom enchantments, enchantments above the vanilla
+ * maximum and potion mixing). At a real anvil the fake block takes its place for a moment; for a window asked by
+ * a command the fake block is hidden in the ground. The button in the menu opens the vanilla anvil.
  */
 public final class AnvilMenus implements Listener {
 
     private final Plugin plugin;
     private final int openDelay;
     private final Map<UUID, AnvilMenu> menus = new HashMap<>();
-    private final Map<UUID, Long> lastTap = new HashMap<>();
+    /** players who may open the vanilla anvil once (they pressed the button) */
+    private final Set<UUID> bypass = new HashSet<>();
 
     public AnvilMenus(Plugin plugin, int openDelay) {
         this.plugin = plugin;
@@ -48,29 +55,40 @@ public final class AnvilMenus implements Listener {
 
     // ---------------- opening ----------------
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onInteract(PlayerInteractEvent event) {
-        Block block = event.getBlock();
+    /**
+     * Every attempt to open the vanilla anvil screen is replaced: a tap on an anvil as well as
+     * the commands of other plugins (for example /anvil).
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onOpen(InventoryOpenEvent event) {
+        if (!(event.getInventory() instanceof AnvilInventory vanilla)) {
+            return;
+        }
         Player player = event.getPlayer();
-        if (event.getAction() != PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK || !(block instanceof BlockAnvil)
-                || player.isSneaking() || player.isSpectator()) {
+        // the button of the menu asked for the vanilla anvil
+        if (this.bypass.remove(player.getUniqueId()) || player.isSpectator()) {
             return;
         }
         event.setCancelled();
-        // a tap often arrives twice
-        long now = System.currentTimeMillis();
-        Long last = this.lastTap.put(player.getUniqueId(), now);
-        if ((last != null && now - last < 500) || this.menus.containsKey(player.getUniqueId())) {
-            return;
+        if (this.menus.containsKey(player.getUniqueId())) {
+            return; // a tap often arrives twice
         }
-        this.open(player, block);
+        Position at = vanilla.getHolder() instanceof Position position ? position : null;
+        boolean real = at != null && at.getLevel() == player.getLevel() && at.getLevel().getBlock(at) instanceof BlockAnvil;
+        this.open(player, real ? at : null);
     }
 
-    private void open(Player player, Block anvil) {
+    /** @param anvil the real anvil, or null if the window was asked by a command */
+    private void open(Player player, Position anvil) {
         if (!player.isAlive() || !player.isOnline()) {
             return;
         }
-        AnvilMenu menu = new AnvilMenu(player, new AnvilMenu.Holder(anvil));
+        Vector3 at = anvil != null ? anvil : findHiddenPlace(player);
+        if (at == null) {
+            player.sendMessage("§eВстаньте на землю (под ногами нужно хотя бы 3 слоя блоков) и повторите");
+            return;
+        }
+        AnvilMenu menu = new AnvilMenu(player, new AnvilMenu.Holder(at), anvil != null);
         this.menus.put(player.getUniqueId(), menu);
         menu.sendBlock();
         // the client needs a moment to create the block before its window can be opened
@@ -82,8 +100,8 @@ public final class AnvilMenus implements Listener {
             return; // closed meanwhile
         }
         boolean fine = player.isOnline() && player.isAlive() && player.getLevel() == menu.level()
-                && menu.level().getBlock(menu.position()) instanceof BlockAnvil
-                && player.distanceSquared(menu.position()) < 64;
+                && (!menu.hasButton() || menu.level().getBlock(menu.position()) instanceof BlockAnvil)
+                && player.distanceSquared(menu.position()) < 100;
         if (!fine) {
             this.menus.remove(player.getUniqueId());
             menu.restoreBlock();
@@ -100,6 +118,7 @@ public final class AnvilMenus implements Listener {
     private void openVanilla(Player player, AnvilMenu menu) {
         Vector3 at = menu.position();
         this.close(player);
+        this.bypass.add(player.getUniqueId());
         // after the real anvil is back on the client
         this.later(() -> {
             Block block = player.getLevel().getBlock(at);
@@ -108,6 +127,55 @@ public final class AnvilMenus implements Listener {
                 block.onActivate(Item.get(Item.AIR), player);
             }
         }, 3);
+        // the permission is only for this one window
+        this.later(() -> this.bypass.remove(player.getUniqueId()), 30);
+    }
+
+    private static final BlockFace[] SIDES = BlockFace.values();
+
+    private static boolean covers(Block block) {
+        return block.isSolid() && !block.isTransparent();
+    }
+
+    /**
+     * For a window asked by a command the fake block must never be seen, not even by the player himself:
+     * it goes into the ground, into a block that is closed by full blocks on all six sides. If there is no
+     * such place, the block under the feet is used.
+     *
+     * @return null if the player stands in the air
+     */
+    static Vector3 findHiddenPlace(Player player) {
+        Level level = player.getLevel();
+        int px = player.getFloorX();
+        int py = player.getFloorY();
+        int pz = player.getFloorZ();
+        for (int down = 2; down <= 5; down++) {
+            for (int ring = 0; ring <= 2; ring++) {
+                for (int dx = -ring; dx <= ring; dx++) {
+                    for (int dz = -ring; dz <= ring; dz++) {
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) != ring || py - down - 1 < level.getMinBlockY()) {
+                            continue;
+                        }
+                        Block block = level.getBlock(new Vector3(px + dx, py - down, pz + dz));
+                        if (!covers(block) || level.getBlockEntity(block) != null) {
+                            continue;
+                        }
+                        boolean hidden = true;
+                        for (BlockFace side : SIDES) {
+                            if (!covers(level.getBlock(block.getSideVec(side)))) {
+                                hidden = false;
+                                break;
+                            }
+                        }
+                        if (hidden) {
+                            return new Vector3(block.x, block.y, block.z);
+                        }
+                    }
+                }
+            }
+        }
+        Block under = level.getBlock(new Vector3(px, py - 1, pz));
+        return covers(under) && level.getBlockEntity(under) == null ? new Vector3(under.x, under.y, under.z) : null;
     }
 
     // ---------------- protection of the menu ----------------
@@ -124,7 +192,7 @@ public final class AnvilMenus implements Listener {
                 int slot = change.getSlot();
                 if (slot == AnvilMenu.RESULT) {
                     resultClicked = true;
-                } else if (slot == AnvilMenu.BUTTON) {
+                } else if (slot == AnvilMenu.BUTTON && menu.hasButton()) {
                     buttonClicked = true;
                 } else if ((slot != AnvilMenu.FIRST && slot != AnvilMenu.SECOND)
                         || !AnvilMenu.accepts(slot, change.getTargetItem())) {
@@ -193,7 +261,7 @@ public final class AnvilMenus implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         // the core has closed the window (and returned the items) before saving the player
         this.menus.remove(event.getPlayer().getUniqueId());
-        this.lastTap.remove(event.getPlayer().getUniqueId());
+        this.bypass.remove(event.getPlayer().getUniqueId());
     }
 
     // ---------------- closing ----------------
