@@ -176,7 +176,9 @@ public class EnchantmentRegistry implements IRegistry<Identifier, Enchantment, E
     }
 
     public Enchantment get(int id) {
-        return ID_TO_ENCHANTMENT.get(id).clone();
+        // Ruppim: an unknown number (an old or foreign item) gives null instead of a NullPointerException
+        Enchantment enchantment = ID_TO_ENCHANTMENT.get(id);
+        return enchantment == null ? null : enchantment.clone();
     }
 
     public Map<Integer, Enchantment> getIdToEnchantment() {
