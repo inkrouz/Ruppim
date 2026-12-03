@@ -1,0 +1,248 @@
+{
+  "namespace": "chest",
+  "small_chest_screen@common.inventory_screen_common": {
+    "variables": [
+      {
+        "requires": "$desktop_screen",
+        "$screen_content": "chest.small_chest_panel",
+        "$screen_bg_content": "common.screen_background",
+        "$screen_background_alpha": 0.4
+      },
+      {
+        "requires": "$pocket_screen",
+        "$use_custom_pocket_toast": true,
+        "$screen_content": "pocket_containers.small_chest_panel"
+      },
+      {
+        "requires": "($container_title = '§r§u§rНаковальня')",
+        "$use_custom_pocket_toast": false,
+        "$screen_content": "chest.ruppim_anvil_panel",
+        "$screen_bg_content": "common.screen_background",
+        "$screen_background_alpha": 0.4
+      }
+    ]
+  },
+  "ruppim_name_field": {
+    "type": "image",
+    "texture": "textures/ui/edit_box_indent",
+    "size": [
+      "100%",
+      "100%"
+    ]
+  },
+  "ruppim_anvil_top_half": {
+    "type": "panel",
+    "size": [
+      "100%",
+      "50%"
+    ],
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "collection_name": "container_items",
+    "controls": [
+      {
+        "icon": {
+          "type": "image",
+          "texture": "textures/ui/anvil_icon",
+          "size": [
+            28,
+            28
+          ],
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            8,
+            6
+          ],
+          "layer": 2
+        }
+      },
+      {
+        "title": {
+          "type": "label",
+          "text": "Исправление и переименование",
+          "color": [
+            0.25,
+            0.25,
+            0.25
+          ],
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            40,
+            8
+          ],
+          "layer": 2
+        }
+      },
+      {
+        "name_slot@chest.chest_grid_item": {
+          "collection_index": 4,
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            60,
+            20
+          ],
+          "size": [
+            108,
+            18
+          ],
+          "$cell_image_size": [
+            108,
+            18
+          ],
+          "$item_renderer_panel_size": [
+            18,
+            18
+          ],
+          "$item_renderer_offset": [
+            -44,
+            0
+          ],
+          "$background_images": "chest.ruppim_name_field"
+        }
+      },
+      {
+        "name_hint": {
+          "type": "label",
+          "text": "Переименовать",
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            81,
+            25
+          ],
+          "layer": 20
+        }
+      },
+      {
+        "first_slot@chest.chest_grid_item": {
+          "collection_index": 10,
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            26,
+            52
+          ]
+        }
+      },
+      {
+        "plus": {
+          "type": "image",
+          "texture": "textures/ui/anvil-plus",
+          "size": [
+            13,
+            13
+          ],
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            54,
+            55
+          ],
+          "layer": 2
+        }
+      },
+      {
+        "second_slot@chest.chest_grid_item": {
+          "collection_index": 12,
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            76,
+            52
+          ]
+        }
+      },
+      {
+        "arrow": {
+          "type": "image",
+          "texture": "textures/ui/arrow_large",
+          "size": [
+            22,
+            15
+          ],
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            102,
+            54
+          ],
+          "layer": 2
+        }
+      },
+      {
+        "result_slot@chest.chest_grid_item": {
+          "collection_index": 15,
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            134,
+            52
+          ]
+        }
+      }
+    ]
+  },
+  "ruppim_anvil_panel": {
+    "type": "panel",
+    "controls": [
+      {
+        "container_gamepad_helpers@common.container_gamepad_helpers": {}
+      },
+      {
+        "selected_item_details_factory@common.selected_item_details_factory": {}
+      },
+      {
+        "item_lock_notification_factory@common.item_lock_notification_factory": {}
+      },
+      {
+        "root_panel@common.root_panel": {
+          "layer": 1,
+          "controls": [
+            {
+              "common_panel@common.common_panel": {}
+            },
+            {
+              "chest_panel": {
+                "type": "panel",
+                "layer": 5,
+                "controls": [
+                  {
+                    "ruppim_anvil_top_half@chest.ruppim_anvil_top_half": {}
+                  },
+                  {
+                    "inventory_panel_bottom_half_with_label@common.inventory_panel_bottom_half_with_label": {}
+                  },
+                  {
+                    "hotbar_grid@common.hotbar_grid_template": {}
+                  },
+                  {
+                    "inventory_take_progress_icon_button@common.inventory_take_progress_icon_button": {}
+                  },
+                  {
+                    "flying_item_renderer@common.flying_item_renderer": {
+                      "layer": 15
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "inventory_selected_icon_button@common.inventory_selected_icon_button": {}
+            },
+            {
+              "gamepad_cursor@common.gamepad_cursor_button": {}
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

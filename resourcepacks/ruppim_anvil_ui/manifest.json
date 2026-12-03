@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Ruppim Anvil UI",
+    "description": "Vanilla look for the Ruppim anvil",
+    "uuid": "3593ba94-7430-4966-817a-c7a68c11e941",
+    "version": [
+      1,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      21,
+      60
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "3f76babf-82c5-44d8-b327-5aab07f73fc5",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    }
+  ]
+}

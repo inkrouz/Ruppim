@@ -61,6 +61,11 @@ public final class CustomAnvilMenu extends ContainerInventory {
     /** The client needs a moment after the window is closed, otherwise it drops the form. */
     private static final int FORM_DELAY = 10;
     private static final String DECORATION = "ruppimMenu";
+    /**
+     * The window title. The resource pack resourcepacks/ruppim_anvil_ui recognises the anvil by it and draws the
+     * vanilla-like screen, so both must hold exactly the same text. The slot numbers are used by the pack too.
+     */
+    public static final String TITLE = "§r§u§rНаковальня";
     /** The client needs a moment between the invisible holder and the window. */
     private static final int OPEN_DELAY = 9;
     private static final int MAX_LEVELS = 39;
@@ -442,7 +447,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
         add.z = (float) this.position.z;
         add.metadata = new EntityMetadata()
                 .putLong(Entity.DATA_FLAGS, (1L << Entity.DATA_FLAG_INVISIBLE) | (1L << Entity.DATA_FLAG_IMMOBILE))
-                .putString(Entity.DATA_NAMETAG, "Наковальня")
+                .putString(Entity.DATA_NAMETAG, TITLE)
                 .putFloat(Entity.DATA_SCALE, 0.01f)
                 .putFloat(Entity.DATA_BOUNDING_BOX_WIDTH, 0)
                 .putFloat(Entity.DATA_BOUNDING_BOX_HEIGHT, 0)
