@@ -46,12 +46,23 @@ public class AnvilInventory extends FakeBlockUIComponent {
             // the client knows nothing about this recipe and shows no price
             for (Player viewer : this.getViewers()) {
                 viewer.sendTip("§aСтоимость: " + result.cost() + " ур. §7(у вас " + viewer.getExperienceLevel() + ")");
+                // the real anvil cannot show a recipe the client does not know: move the player to the custom anvil
+                this.scheduleRedirect(viewer);
             }
         } else if (this.customResult != null) {
             this.customResult = null;
             this.customCost = 0;
             this.clear(RESULT, true);
         }
+    }
+
+    /** The client needs a moment to settle after the items are put in, then the player is moved to the custom anvil. */
+    private void scheduleRedirect(Player viewer) {
+        cn.nukkit.Server.getInstance().getScheduler().scheduleDelayedTask(cn.nukkit.plugin.InternalPlugin.INSTANCE, () -> {
+            if (viewer.isOnline() && viewer.getWindowById(Player.ANVIL_WINDOW_ID) == this && this.customResult != null) {
+                cn.nukkit.ruppim.CustomAnvilMenu.redirect(viewer, this);
+            }
+        }, 8);
     }
 
     private long takenAt;
