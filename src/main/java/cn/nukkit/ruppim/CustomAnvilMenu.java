@@ -23,6 +23,7 @@ import cn.nukkit.inventory.InventoryType;
 import cn.nukkit.inventory.transaction.action.InventoryAction;
 import cn.nukkit.inventory.transaction.action.SlotChangeAction;
 import cn.nukkit.item.Item;
+import cn.nukkit.item.MixedPotion;
 import cn.nukkit.level.GlobalBlockPalette;
 import cn.nukkit.level.Level;
 import cn.nukkit.level.Sound;
@@ -268,8 +269,9 @@ public final class CustomAnvilMenu extends ContainerInventory {
             }
             // take the ingredients and the levels first, then hand out the result
             this.setItem(itemSlot, Item.get(Item.AIR), false);
+            // mixing potions uses up both stacks (the result has as many potions as each of them), a book is one
             Item rest = second.clone();
-            rest.setCount(rest.getCount() - 1);
+            rest.setCount(rest.getCount() - (MixedPotion.compute(first, second) != null ? first.getCount() : 1));
             this.setItem(bookSlot, rest.getCount() > 0 ? rest : Item.get(Item.AIR), false);
             if (!this.owner.isCreative()) {
                 this.owner.setExperience(this.owner.getExperience(), this.owner.getExperienceLevel() - result.cost());
