@@ -18,6 +18,8 @@ import cn.nukkit.event.player.PlayerDeathEvent;
 import cn.nukkit.event.player.PlayerInteractEvent;
 import cn.nukkit.event.player.PlayerQuitEvent;
 import cn.nukkit.event.player.PlayerTeleportEvent;
+import cn.nukkit.form.element.ElementInput;
+import cn.nukkit.form.window.FormWindowCustom;
 import cn.nukkit.inventory.AnvilInventory;
 import cn.nukkit.inventory.ContainerInventory;
 import cn.nukkit.inventory.CustomAnvilRecipe;
@@ -53,6 +55,11 @@ public final class CustomAnvilMenu extends ContainerInventory {
     public static final int RESULT = 15;
     private static final int PLUS = 11;
     private static final int ARROW = 13;
+    /** The button in the top row that asks for a new name. */
+    public static final int RENAME = 4;
+    private static final int MAX_NAME = 30;
+    /** The client needs a moment after the window is closed, otherwise it drops the form. */
+    private static final int FORM_DELAY = 10;
     private static final String DECORATION = "ruppimMenu";
     /** The client needs a moment between the invisible holder and the window. */
     private static final int OPEN_DELAY = 9;
@@ -68,6 +75,9 @@ public final class CustomAnvilMenu extends ContainerInventory {
     private boolean closed;
     private boolean busy;
     private boolean takePending;
+    private boolean renamePending;
+    /** The name typed by the player, empty if the item keeps its name. */
+    private String newName = "";
 
     private CustomAnvilMenu(Player owner, Holder position, Item first, Item second) {
         super(position, InventoryType.CHEST);
@@ -83,6 +93,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
         }
         this.setItem(PLUS, decoration("minecraft:anvil", "§r§f+  §7книга, материал или предмет"), false);
         this.setItem(ARROW, decoration("minecraft:arrow", "§r§f=  §7результат справа"), false);
+        this.showRenameButton();
         this.setItem(FIRST, first, false);
         this.setItem(SECOND, second, false);
         this.showResult();
@@ -104,9 +115,16 @@ public final class CustomAnvilMenu extends ContainerInventory {
     }
 
     public static void open(Player player, Item first, Item second) {
+        open(player, first, second, "");
+    }
+
+    private static void open(Player player, Item first, Item second, String name) {
         register();
         UUID id = player.getUniqueId();
         CustomAnvilMenu menu = new CustomAnvilMenu(player, new Holder(player.add(0, -2, 0)), first, second);
+        menu.newName = name;
+        menu.showRenameButton();
+        menu.showResult();
         PENDING.put(id, menu);
         menu.spawnHolder();
         Server.getInstance().getScheduler().scheduleDelayedTask(InternalPlugin.INSTANCE, () -> {
@@ -146,7 +164,8 @@ public final class CustomAnvilMenu extends ContainerInventory {
     private Object[] pair() {
         Item a = this.getItem(FIRST);
         Item b = this.getItem(SECOND);
-        if (a.getId() == Item.ENCHANTED_BOOK && !b.isNull() && b.getId() != Item.ENCHANTED_BOOK) {
+        if ((a.getId() == Item.ENCHANTED_BOOK && !b.isNull() && b.getId() != Item.ENCHANTED_BOOK)
+                || (a.isNull() && !b.isNull())) {
             return new Object[]{b, a, SECOND, FIRST};
         }
         return new Object[]{a, b, FIRST, SECOND};
@@ -158,9 +177,40 @@ public final class CustomAnvilMenu extends ContainerInventory {
         return result != null ? result : VanillaAnvilRecipe.compute(first, second);
     }
 
+    private void showRenameButton() {
+        Item button = decoration("minecraft:name_tag", "§r§eПереименовать");
+        button.setLore(this.newName.isEmpty() ? "§r§7Нажмите и введите название"
+                : "§r§7Новое название: §f" + this.newName);
+        this.setItem(RENAME, button, true);
+    }
+
+    /**
+     * What the menu would make now: a recipe (renamed if a name was typed), or only the new name when there is a
+     * single item and no book or material. Null if there is nothing to do.
+     */
+    public static CustomAnvilRecipe.Result plan(Item first, Item second, String name) {
+        boolean rename = name != null && !name.isEmpty() && !first.isNull() && !name.equals(first.getCustomName());
+        CustomAnvilRecipe.Result result = recipe(first, second);
+        if (result != null) {
+            if (!rename) {
+                return result;
+            }
+            Item named = result.item().clone();
+            named.setCustomName(name);
+            return new CustomAnvilRecipe.Result(named, result.cost() + 1, result.materialUsed());
+        }
+        if (!rename || !second.isNull()) {
+            return null;
+        }
+        Item named = first.clone();
+        named.setCustomName(name);
+        // like in vanilla: one level plus the penalty of the item, never "too expensive" for a plain rename
+        return new CustomAnvilRecipe.Result(named, Math.min(MAX_LEVELS, first.getRepairCost() + 1), 0);
+    }
+
     private void showResult() {
         Object[] pair = this.pair();
-        CustomAnvilRecipe.Result result = recipe((Item) pair[0], (Item) pair[1]);
+        CustomAnvilRecipe.Result result = plan((Item) pair[0], (Item) pair[1], this.newName);
         Item preview;
         if (result == null) {
             boolean any = !this.getItem(FIRST).isNull() && !this.getItem(SECOND).isNull();
@@ -200,7 +250,11 @@ public final class CustomAnvilMenu extends ContainerInventory {
     public static boolean takeResult(Player player, List<InventoryAction> actions) {
         for (InventoryAction action : actions) {
             if (action instanceof SlotChangeAction change && change.getInventory() instanceof CustomAnvilMenu menu
-                    && change.getSlot() == RESULT) {
+                    && (change.getSlot() == RESULT || change.getSlot() == RENAME)) {
+                if (change.getSlot() == RENAME) {
+                    menu.askName();
+                    return true;
+                }
                 if (menu.owner == player && !menu.closed && !menu.takePending) {
                     menu.takePending = true;
                     Server.getInstance().getScheduler().scheduleDelayedTask(InternalPlugin.INSTANCE, () -> {
@@ -217,6 +271,91 @@ public final class CustomAnvilMenu extends ContainerInventory {
         return false;
     }
 
+    /**
+     * Closes the window (the items go back to the inventory), asks for the name and opens the anvil again with the
+     * same items. The items never leave the player while the form is shown, so an ignored form loses nothing.
+     */
+    private void askName() {
+        if (this.closed || this.renamePending) {
+            return;
+        }
+        this.renamePending = true;
+        Player player = this.owner;
+        Server.getInstance().getScheduler().scheduleDelayedTask(InternalPlugin.INSTANCE, () -> {
+            if (this.closed || !player.isOnline()) {
+                return;
+            }
+            Item first = this.getItem(FIRST).clone();
+            Item second = this.getItem(SECOND).clone();
+            String current = this.newName;
+            player.removeWindow(this);
+            player.getInventory().sendContents(player);
+            player.getCursorInventory().sendContents(player);
+            Server.getInstance().getScheduler().scheduleDelayedTask(InternalPlugin.INSTANCE,
+                    () -> showNameForm(player, first, second, current), FORM_DELAY);
+        }, 1);
+    }
+
+    private static void showNameForm(Player player, Item first, Item second, String current) {
+        if (!player.isOnline() || !player.isAlive()) {
+            return;
+        }
+        FormWindowCustom form = new FormWindowCustom("Переименовать");
+        form.addElement(new ElementInput("Новое название (до " + MAX_NAME + " символов)", "Название", current));
+        form.addHandler((who, formId) -> {
+            if (!who.isOnline() || !who.isAlive() || MENUS.containsKey(who.getUniqueId())
+                    || PENDING.containsKey(who.getUniqueId())) {
+                return;
+            }
+            String name = current;
+            if (!form.wasClosed() && form.getResponse() != null) {
+                name = cleanName(form.getResponse().getInputResponse(0));
+            }
+            Item a = takeBack(who, first);
+            Item b = takeBack(who, second);
+            open(who, a, b, name);
+        });
+        player.showFormWindow(form);
+    }
+
+    private static String cleanName(String name) {
+        if (name == null) {
+            return "";
+        }
+        String clean = name.replaceAll("§.?", "").replaceAll("\\p{Cntrl}", "").strip();
+        return clean.length() > MAX_NAME ? clean.substring(0, MAX_NAME) : clean;
+    }
+
+    /** Takes exactly these items out of the inventory again, or nothing (air) if the player no longer has them all. */
+    private static Item takeBack(Player player, Item wanted) {
+        if (wanted.isNull()) {
+            return Item.get(Item.AIR);
+        }
+        Map<Integer, Item> contents = player.getInventory().getContents();
+        int found = 0;
+        for (Item item : contents.values()) {
+            if (item.equals(wanted, true, true)) {
+                found += item.getCount();
+            }
+        }
+        if (found < wanted.getCount()) {
+            return Item.get(Item.AIR);
+        }
+        int left = wanted.getCount();
+        for (Map.Entry<Integer, Item> entry : contents.entrySet()) {
+            Item item = entry.getValue();
+            if (left == 0 || !item.equals(wanted, true, true)) {
+                continue;
+            }
+            Item rest = item.clone();
+            int taken = Math.min(left, rest.getCount());
+            left -= taken;
+            rest.setCount(rest.getCount() - taken);
+            player.getInventory().setItem(entry.getKey(), rest.getCount() > 0 ? rest : Item.get(Item.AIR));
+        }
+        return wanted.clone();
+    }
+
     /** Takes the result: everything is computed here, nothing comes from the client. */
     private void combine() {
         if (this.closed || this.busy || !this.owner.isAlive()) {
@@ -229,7 +368,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
             Item second = ((Item) pair[1]).clone();
             int itemSlot = (int) pair[2];
             int bookSlot = (int) pair[3];
-            CustomAnvilRecipe.Result result = recipe(first, second);
+            CustomAnvilRecipe.Result result = plan(first, second, this.newName);
             if (result == null || result.materialUsed() > second.getCount()) {
                 return;
             }
@@ -256,6 +395,8 @@ public final class CustomAnvilMenu extends ContainerInventory {
                 this.level.dropItem(this.owner, left);
             }
             this.level.addSound(this.owner, Sound.RANDOM_ANVIL_USE, 1, 1, this.owner);
+            this.newName = "";
+            this.showRenameButton();
             this.showResult();
         } finally {
             this.busy = false;
