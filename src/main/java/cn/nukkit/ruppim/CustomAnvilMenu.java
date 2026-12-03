@@ -351,7 +351,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
 
     /* ---------- events ---------- */
 
-    private static final class Events implements Listener {
+    public static final class Events implements Listener {
 
         private final Map<UUID, Long> lastTap = new HashMap<>();
 
