@@ -1,13 +1,13 @@
 {
   "format_version": 2,
   "header": {
-    "name": "Ruppim Anvil UI",
+    "name": "Ruppim Anvil UI 1.0.2",
     "description": "Vanilla look for the Ruppim anvil",
     "uuid": "3593ba94-7430-4966-817a-c7a68c11e941",
     "version": [
       1,
       0,
-      1
+      2
     ],
     "min_engine_version": [
       1,
@@ -22,7 +22,7 @@
       "version": [
         1,
         0,
-        1
+        2
       ]
     }
   ]

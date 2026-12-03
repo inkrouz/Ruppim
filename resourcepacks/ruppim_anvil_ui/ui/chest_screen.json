@@ -1,27 +1,5 @@
 {
   "namespace": "chest",
-  "small_chest_screen@common.inventory_screen_common": {
-    "variables": [
-      {
-        "requires": "$desktop_screen",
-        "$screen_content": "chest.small_chest_panel",
-        "$screen_bg_content": "common.screen_background",
-        "$screen_background_alpha": 0.4
-      },
-      {
-        "requires": "$pocket_screen",
-        "$use_custom_pocket_toast": true,
-        "$screen_content": "pocket_containers.small_chest_panel"
-      },
-      {
-        "requires": "(not (($container_title - 'Наковальня') = $container_title))",
-        "$use_custom_pocket_toast": false,
-        "$screen_content": "chest.ruppim_anvil_panel",
-        "$screen_bg_content": "common.screen_background",
-        "$screen_background_alpha": 0.4
-      }
-    ]
-  },
   "ruppim_name_field": {
     "type": "image",
     "texture": "textures/ui/edit_box_indent",
@@ -34,7 +12,7 @@
     "type": "panel",
     "size": [
       "100%",
-      "50%"
+      "100%"
     ],
     "anchor_from": "top_left",
     "anchor_to": "top_left",
@@ -188,59 +166,55 @@
           ]
         }
       }
+    ],
+    "offset": [
+      0,
+      -12
     ]
   },
-  "ruppim_anvil_panel": {
+  "ruppim_default_top_half": {
     "type": "panel",
+    "size": [
+      "100%",
+      "100%"
+    ],
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
     "controls": [
       {
-        "container_gamepad_helpers@common.container_gamepad_helpers": {}
+        "chest_label@chest.chest_label": {}
       },
       {
-        "selected_item_details_factory@common.selected_item_details_factory": {}
-      },
-      {
-        "item_lock_notification_factory@common.item_lock_notification_factory": {}
-      },
-      {
-        "root_panel@common.root_panel": {
-          "layer": 1,
-          "controls": [
-            {
-              "common_panel@common.common_panel": {}
-            },
-            {
-              "chest_panel": {
-                "type": "panel",
-                "layer": 5,
-                "controls": [
-                  {
-                    "ruppim_anvil_top_half@chest.ruppim_anvil_top_half": {}
-                  },
-                  {
-                    "inventory_panel_bottom_half@common.inventory_panel_bottom_half": {}
-                  },
-                  {
-                    "hotbar_grid@common.hotbar_grid_template": {}
-                  },
-                  {
-                    "inventory_take_progress_icon_button@common.inventory_take_progress_icon_button": {}
-                  },
-                  {
-                    "flying_item_renderer@common.flying_item_renderer": {
-                      "layer": 15
-                    }
-                  }
-                ]
-              }
-            },
-            {
-              "inventory_selected_icon_button@common.inventory_selected_icon_button": {}
-            },
-            {
-              "gamepad_cursor@common.gamepad_cursor_button": {}
-            }
+        "small_chest_grid@chest.small_chest_grid": {
+          "offset": [
+            7,
+            9
           ]
+        }
+      }
+    ]
+  },
+  "small_chest_panel_top_half": {
+    "type": "panel",
+    "size": [
+      "100%",
+      "50%"
+    ],
+    "offset": [
+      0,
+      12
+    ],
+    "anchor_to": "top_left",
+    "anchor_from": "top_left",
+    "controls": [
+      {
+        "ruppim_default@chest.ruppim_default_top_half": {
+          "ignored": "(not (($container_title - 'Наковальня') = $container_title))"
+        }
+      },
+      {
+        "ruppim_anvil@chest.ruppim_anvil_top_half": {
+          "ignored": "(($container_title - 'Наковальня') = $container_title)"
         }
       }
     ]
