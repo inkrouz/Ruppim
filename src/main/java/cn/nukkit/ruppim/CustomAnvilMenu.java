@@ -2,6 +2,11 @@ package cn.nukkit.ruppim;
 
 import cn.nukkit.Player;
 import cn.nukkit.Server;
+import cn.nukkit.math.BlockFace;
+import cn.nukkit.utils.Config;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import cn.nukkit.block.BlockAnvil;
 import cn.nukkit.block.Block;
 import cn.nukkit.block.BlockID;
@@ -107,6 +112,106 @@ public final class CustomAnvilMenu extends ContainerInventory {
         this.showResult();
     }
 
+
+    /* ---------- where the invisible carrier of the window goes ---------- */
+
+    private static final String DEFAULT_CONFIG = """
+            # Anvil menu. Restart after changes.
+            # holder: where the fake chest of the window is put (it is sent to the owner only, the world is not changed)
+            #   auto    - a hidden spot in the ground near the player (closed by solid blocks on all sides, so nobody sees it);
+            #             if there is none (in the air, on water, in a cave) - the bottom of the world
+            #   hidden  - only the hidden spot near the player, otherwise the menu is not opened
+            #   bottom  - always the bottom of the world (-64 in the overworld, 0 in the Nether and the End)
+            #   barrier - like bottom, but the block is a barrier (invisible), experimental
+            holder: auto
+            # how far from the player (in blocks, 1-4) to look for the hidden spot
+            search-radius: 2
+            """;
+    private static String holderMode = "auto";
+    private static int searchRadius = 2;
+
+    private static void loadConfig() {
+        Server server = Server.getInstance();
+        File file = new File(server.getDataPath() + "AnvilMenu", "config.yml");
+        try {
+            if (!file.exists()) {
+                Files.createDirectories(file.getParentFile().toPath());
+                Files.writeString(file.toPath(), DEFAULT_CONFIG, StandardCharsets.UTF_8);
+            }
+            Config config = new Config(file, Config.YAML);
+            String mode = config.getString("holder", "auto").toLowerCase();
+            holderMode = switch (mode) {
+                case "hidden", "bottom", "barrier" -> mode;
+                default -> "auto";
+            };
+            searchRadius = Math.max(1, Math.min(4, config.getInt("search-radius", 2)));
+        } catch (Exception e) {
+            server.getLogger().warning("AnvilMenu: config is unreadable, using the defaults: " + e);
+        }
+    }
+
+    private static boolean covers(Block block) {
+        return block.isSolid() && !block.isTransparent();
+    }
+
+    /**
+     * A block under the player that is closed by full blocks on all six sides and has no block entity: a chest sent
+     * there cannot be seen by anyone. Nearest places first.
+     *
+     * @return null if there is none
+     */
+    private static Vector3 findHiddenSpot(Player player) {
+        Level level = player.getLevel();
+        int px = player.getFloorX();
+        int py = player.getFloorY();
+        int pz = player.getFloorZ();
+        for (int down = 2; down <= 6; down++) {
+            for (int ring = 0; ring <= searchRadius; ring++) {
+                for (int dx = -ring; dx <= ring; dx++) {
+                    for (int dz = -ring; dz <= ring; dz++) {
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) != ring || py - down - 1 < level.getMinBlockY()) {
+                            continue;
+                        }
+                        int x = px + dx;
+                        int y = py - down;
+                        int z = pz + dz;
+                        Block block = level.getBlock(x, y, z);
+                        if (!covers(block) || level.getBlockEntity(block) != null) {
+                            continue;
+                        }
+                        boolean hidden = true;
+                        for (BlockFace side : BlockFace.values()) {
+                            if (!covers(level.getBlock(x + side.getXOffset(), y + side.getYOffset(), z + side.getZOffset()))) {
+                                hidden = false;
+                                break;
+                            }
+                        }
+                        if (hidden) {
+                            return new Vector3(x, y, z);
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Vector3 bottomOfWorld(Player player) {
+        return new Vector3(player.getFloorX(), player.getLevel().getMinBlockY(), player.getFloorZ());
+    }
+
+    /** @return the place of the carrier, null if the menu must not open (mode "hidden" and no hidden spot) */
+    private static Vector3 chooseHolderPlace(Player player) {
+        return switch (holderMode) {
+            case "hidden" -> findHiddenSpot(player);
+            case "bottom", "barrier" -> bottomOfWorld(player);
+            default -> {
+                Vector3 hidden = findHiddenSpot(player);
+                yield hidden != null ? hidden : bottomOfWorld(player);
+            }
+        };
+    }
+
     /* ---------- entry points ---------- */
 
     public static synchronized void register() {
@@ -114,6 +219,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
             return;
         }
         registered = true;
+        loadConfig();
         Server.getInstance().getEventBus().subscribe(new Events());
     }
 
@@ -129,7 +235,12 @@ public final class CustomAnvilMenu extends ContainerInventory {
     private static void open(Player player, Item first, Item second, String name) {
         register();
         UUID id = player.getUniqueId();
-        CustomAnvilMenu menu = new CustomAnvilMenu(player, new Holder(new Vector3(player.getFloorX(), player.getLevel().getMinBlockY(), player.getFloorZ())), first, second);
+        Vector3 place = chooseHolderPlace(player);
+        if (place == null) {
+            player.sendMessage("§eВстаньте на землю (под ногами нужно хотя бы 3 слоя блоков) и повторите");
+            return;
+        }
+        CustomAnvilMenu menu = new CustomAnvilMenu(player, new Holder(place), first, second);
         menu.newName = name;
         menu.showRenameButton();
         menu.showResult();
@@ -450,7 +561,8 @@ public final class CustomAnvilMenu extends ContainerInventory {
         block.x = this.position.getFloorX();
         block.y = this.position.getFloorY();
         block.z = this.position.getFloorZ();
-        block.blockRuntimeId = GlobalBlockPalette.getOrCreateRuntimeId(this.owner.protocol, Block.get(BlockID.CHEST).getFullId());
+        block.blockRuntimeId = GlobalBlockPalette.getOrCreateRuntimeId(this.owner.protocol,
+                Block.get("barrier".equals(holderMode) ? BlockID.BARRIER : BlockID.CHEST).getFullId());
         block.flags = UpdateBlockPacket.FLAG_ALL_PRIORITY;
         block.dataLayer = 0;
         this.owner.dataPacket(block);
