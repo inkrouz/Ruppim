@@ -199,4 +199,6 @@ gitProperties {
 
 tasks.processResources {
     dependsOn("generateGitProperties")
+    // Ruppim: the anvil screen pack is sent to players by the server itself (BuiltinResourcePackLoader)
+    from("resourcepacks/RuppimAnvilUI.mcpack")
 }

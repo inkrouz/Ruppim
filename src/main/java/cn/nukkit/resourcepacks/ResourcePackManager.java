@@ -2,6 +2,7 @@ package cn.nukkit.resourcepacks;
 
 import cn.nukkit.Server;
 import cn.nukkit.network.protocol.ProtocolInfo;
+import cn.nukkit.resourcepacks.loader.BuiltinResourcePackLoader;
 import cn.nukkit.resourcepacks.loader.ResourcePackLoader;
 import cn.nukkit.resourcepacks.loader.ZippedResourcePackLoader;
 import com.google.common.collect.Sets;
@@ -49,11 +50,12 @@ public class ResourcePackManager {
     public void reloadPacks() {
         this.resourcePacksById.clear();
         this.resourcePacks.clear();
-        this.loaders.forEach(loader -> {
-            var loadedPacks = loader.loadPacks();
-            loadedPacks.forEach(pack -> resourcePacksById.put(pack.getPackId(), pack));
-            this.resourcePacks.addAll(loadedPacks);
-        });
+        // Ruppim: built-in packs go last, so an old manual copy in resource_packs does not send the same pack twice
+        this.loaders.stream()
+                .sorted(Comparator.comparing(loader -> loader instanceof BuiltinResourcePackLoader))
+                .forEach(loader -> loader.loadPacks()
+                        .forEach(pack -> resourcePacksById.put(pack.getPackId(), pack)));
+        this.resourcePacks.addAll(this.resourcePacksById.values());
 
         log.info(Server.getInstance().getLanguage().translateString("nukkit.resources.success", String.valueOf(this.resourcePacks.size())));
     }
