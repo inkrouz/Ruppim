@@ -3,12 +3,15 @@ package cn.nukkit.ruppim;
 import cn.nukkit.Player;
 import cn.nukkit.Server;
 import cn.nukkit.block.BlockAnvil;
-import cn.nukkit.entity.Entity;
-import cn.nukkit.entity.data.EntityMetadata;
+import cn.nukkit.block.Block;
+import cn.nukkit.block.BlockID;
+import cn.nukkit.level.GlobalBlockPalette;
+import cn.nukkit.nbt.NBTIO;
+import cn.nukkit.network.protocol.BlockEntityDataPacket;
+import cn.nukkit.network.protocol.UpdateBlockPacket;
+import java.io.IOException;
+import java.nio.ByteOrder;
 import cn.nukkit.inventory.VanillaAnvilRecipe;
-import cn.nukkit.network.protocol.AddEntityPacket;
-import cn.nukkit.network.protocol.ContainerOpenPacket;
-import cn.nukkit.network.protocol.RemoveEntityPacket;
 import cn.nukkit.event.EventHandler;
 import cn.nukkit.event.EventPriority;
 import cn.nukkit.event.Listener;
@@ -126,7 +129,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
     private static void open(Player player, Item first, Item second, String name) {
         register();
         UUID id = player.getUniqueId();
-        CustomAnvilMenu menu = new CustomAnvilMenu(player, new Holder(player.add(0, -2, 0)), first, second);
+        CustomAnvilMenu menu = new CustomAnvilMenu(player, new Holder(new Vector3(player.getFloorX(), player.getLevel().getMinBlockY(), player.getFloorZ())), first, second);
         menu.newName = name;
         menu.showRenameButton();
         menu.showResult();
@@ -437,37 +440,40 @@ public final class CustomAnvilMenu extends ContainerInventory {
 
     /* ---------- the invisible holder of the window ---------- */
 
+    /**
+     * Puts a chest at the very bottom of the world (-64 in the overworld, 0 in the Nether and the End) for the owner
+     * only: a vehicle entity ignores the invisible flag in Bedrock and was seen under the player's feet.
+     * The real world is not changed.
+     */
     private void spawnHolder() {
-        AddEntityPacket add = new AddEntityPacket();
-        add.id = "minecraft:chest_minecart";
-        add.entityUniqueId = this.position.entityId;
-        add.entityRuntimeId = this.position.entityId;
-        add.x = (float) this.position.x;
-        add.y = (float) this.position.y;
-        add.z = (float) this.position.z;
-        add.metadata = new EntityMetadata()
-                .putLong(Entity.DATA_FLAGS, (1L << Entity.DATA_FLAG_INVISIBLE) | (1L << Entity.DATA_FLAG_IMMOBILE))
-                .putString(Entity.DATA_NAMETAG, TITLE)
-                .putFloat(Entity.DATA_SCALE, 0.01f)
-                .putFloat(Entity.DATA_BOUNDING_BOX_WIDTH, 0)
-                .putFloat(Entity.DATA_BOUNDING_BOX_HEIGHT, 0)
-                .putByte(Entity.DATA_CONTAINER_TYPE, 10)
-                .putInt(Entity.DATA_CONTAINER_BASE_SIZE, this.getSize())
-                .putInt(Entity.DATA_CONTAINER_EXTRA_SLOTS_PER_STRENGTH, 0);
-        this.owner.dataPacket(add);
+        UpdateBlockPacket block = new UpdateBlockPacket();
+        block.x = this.position.getFloorX();
+        block.y = this.position.getFloorY();
+        block.z = this.position.getFloorZ();
+        block.blockRuntimeId = GlobalBlockPalette.getOrCreateRuntimeId(this.owner.protocol, Block.get(BlockID.CHEST).getFullId());
+        block.flags = UpdateBlockPacket.FLAG_ALL_PRIORITY;
+        block.dataLayer = 0;
+        this.owner.dataPacket(block);
+
+        BlockEntityDataPacket data = new BlockEntityDataPacket();
+        data.x = block.x;
+        data.y = block.y;
+        data.z = block.z;
+        try {
+            data.namedTag = NBTIO.write(new CompoundTag()
+                    .putString("id", "Chest")
+                    .putString("CustomName", TITLE)
+                    .putInt("x", block.x).putInt("y", block.y).putInt("z", block.z), ByteOrder.LITTLE_ENDIAN, true);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        this.owner.dataPacket(data);
     }
 
     private void removeHolder() {
-        if (this.owner.isOnline()) {
-            RemoveEntityPacket remove = new RemoveEntityPacket();
-            remove.eid = this.position.entityId;
-            this.owner.dataPacket(remove);
+        if (this.owner.isOnline() && this.owner.getLevel() == this.level) {
+            this.level.sendBlocks(new Player[]{this.owner}, new Vector3[]{this.position});
         }
-    }
-
-    @Override
-    protected void editOpenPacket(ContainerOpenPacket pk) {
-        pk.entityId = this.position.entityId;
     }
 
     @Override
@@ -477,7 +483,6 @@ public final class CustomAnvilMenu extends ContainerInventory {
 
     public static final class Holder extends Vector3 implements InventoryHolder {
         private CustomAnvilMenu menu;
-        private final long entityId = Entity.entityCount++;
 
         Holder(Vector3 at) {
             super(at.x, at.y, at.z);
