@@ -1655,6 +1655,9 @@ public class Level implements ChunkManager, Metadatable {
         this.requireProvider().saveChunks();
     }
 
+    /** BlockFace.values() clones the array on every call; redstone asks for it thousands of times a tick. */
+    private static final BlockFace[] FACES = BlockFace.values();
+
     public void updateAroundRedstone(@NotNull Vector3 pos) {
         this.updateAroundRedstone(pos, null);
     }
@@ -1671,12 +1674,14 @@ public class Level implements ChunkManager, Metadatable {
     }
 
     public void updateAroundRedstone(@NotNull Vector3 pos, @Nullable BlockFace ignoredFace) {
-        for (BlockFace side : BlockFace.values()) {
+        for (BlockFace side : FACES) {
             if (ignoredFace != null && side == ignoredFace) {
                 continue;
             }
 
-            this.updateRedstoneBlock(this.getBlock(pos.getSideVec(side)));
+            // no temporary Vector3 per side: the repeater/dust hot path runs this on every redstone tick
+            this.updateRedstoneBlock(this.getBlock(pos.getFloorX() + side.getXOffset(),
+                    pos.getFloorY() + side.getYOffset(), pos.getFloorZ() + side.getZOffset()));
         }
     }
 
@@ -1722,7 +1727,7 @@ public class Level implements ChunkManager, Metadatable {
     }
 
     public void updateAroundObserver(Vector3 pos) {
-        for (BlockFace face : BlockFace.values()) {
+        for (BlockFace face : FACES) {
             Block neighborBlock = getBlock(pos.getSide(face));
             if (neighborBlock.getId() == BlockID.OBSERVER) {
                 neighborBlock.onNeighborChange(face.getOpposite());
@@ -1737,7 +1742,7 @@ public class Level implements ChunkManager, Metadatable {
 
     public void updateAround(Vector3 pos, int layer) {
         Block block = getBlock(pos);
-        for (BlockFace face : BlockFace.values()) {
+        for (BlockFace face : FACES) {
             normalUpdateQueue.add(new QueuedUpdate(block.getSideAtLayer(layer, face), face));
         }
     }
@@ -2069,7 +2074,7 @@ public class Level implements ChunkManager, Metadatable {
     public Set<Block> getBlockAround(@NotNull Vector3 pos, int layer) {
         Set<Block> around = new HashSet<>();
         Block block = getBlock(pos);
-        for (BlockFace face : BlockFace.values()) {
+        for (BlockFace face : FACES) {
             Block side = block.getSideAtLayer(layer, face);
             around.add(side);
         }
@@ -4899,7 +4904,7 @@ public class Level implements ChunkManager, Metadatable {
     public int getStrongPower(Vector3 pos) {
         int i = 0;
 
-        for (BlockFace face : BlockFace.values()) {
+        for (BlockFace face : FACES) {
             i = Math.max(i, this.getStrongPower(pos.getSideVec(face), face));
 
             if (i >= 15) {
@@ -4920,7 +4925,7 @@ public class Level implements ChunkManager, Metadatable {
     }
 
     public boolean isBlockPowered(Vector3 pos) {
-        for (BlockFace face : BlockFace.values()) {
+        for (BlockFace face : FACES) {
             if (this.getRedstonePower(pos.getSideVec(face), face) > 0) {
                 return true;
             }
@@ -4931,7 +4936,7 @@ public class Level implements ChunkManager, Metadatable {
     public int isBlockIndirectlyGettingPowered(Vector3 pos) {
         int power = 0;
 
-        for (BlockFace face : BlockFace.values()) {
+        for (BlockFace face : FACES) {
             int blockPower = this.getRedstonePower(pos.getSideVec(face), face);
 
             if (blockPower >= 15) {
