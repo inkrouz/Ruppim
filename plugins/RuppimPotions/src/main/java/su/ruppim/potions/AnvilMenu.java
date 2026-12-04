@@ -121,7 +121,7 @@ final class AnvilMenu extends ContainerInventory {
         try {
             data.namedTag = NBTIO.write(new CompoundTag()
                     .putString("id", "Chest")
-                    .putString("CustomName", "ruppimpotanvil")
+                    .putString("CustomName", "Наковальня зелий")
                     .putInt("x", block.x).putInt("y", block.y).putInt("z", block.z), ByteOrder.LITTLE_ENDIAN, true);
         } catch (IOException e) {
             throw new IllegalStateException(e);
