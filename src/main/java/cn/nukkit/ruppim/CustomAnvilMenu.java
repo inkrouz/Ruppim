@@ -53,6 +53,8 @@ public final class CustomAnvilMenu extends ContainerInventory {
     public static final int FIRST = 10;
     public static final int SECOND = 12;
     public static final int RESULT = 15;
+    private static final int PLUS = 11;
+    private static final int ARROW = 13;
     /** The button in the top row that asks for a new name. */
     public static final int RENAME = 4;
     private static final int MAX_NAME = 30;
@@ -88,6 +90,14 @@ public final class CustomAnvilMenu extends ContainerInventory {
         this.owner = owner;
         this.level = owner.getLevel();
         this.position = position;
+        for (int slot = 0; slot < this.getSize(); ++slot) {
+            if (slot == FIRST || slot == SECOND || slot == RESULT) {
+                continue;
+            }
+            this.setItem(slot, decoration("minecraft:gray_stained_glass_pane", "§r "), false);
+        }
+        this.setItem(PLUS, decoration("minecraft:anvil", "§r§f+  §7книга, материал или предмет"), false);
+        this.setItem(ARROW, decoration("minecraft:arrow", "§r§f=  §7результат справа"), false);
         this.showRenameButton();
         this.setItem(FIRST, first, false);
         this.setItem(SECOND, second, false);
@@ -208,8 +218,12 @@ public final class CustomAnvilMenu extends ContainerInventory {
         CustomAnvilRecipe.Result result = plan((Item) pair[0], (Item) pair[1], this.newName);
         Item preview;
         if (result == null) {
-            // like the vanilla anvil: nothing to make, the slot is empty
-            preview = Item.get(Item.AIR);
+            boolean any = !this.getItem(FIRST).isNull() && !this.getItem(SECOND).isNull();
+            preview = decoration("minecraft:barrier", any ? "§r§cЭти предметы нельзя совместить" : "§r§7Результат");
+            String reason = any ? CustomAnvilRecipe.explain((Item) pair[0], (Item) pair[1]) : null;
+            if (reason != null) {
+                preview.setLore("§r§7" + reason);
+            }
         } else {
             preview = result.item().clone();
             List<String> lore = new ArrayList<>(List.of(preview.getLore()));
