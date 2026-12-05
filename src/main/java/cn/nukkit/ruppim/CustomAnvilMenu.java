@@ -8,6 +8,11 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import cn.nukkit.block.BlockAnvil;
+import cn.nukkit.entity.Entity;
+import cn.nukkit.entity.data.EntityMetadata;
+import cn.nukkit.network.protocol.AddEntityPacket;
+import cn.nukkit.network.protocol.ContainerOpenPacket;
+import cn.nukkit.network.protocol.RemoveEntityPacket;
 import cn.nukkit.block.Block;
 import cn.nukkit.block.BlockID;
 import cn.nukkit.level.GlobalBlockPalette;
@@ -119,9 +124,12 @@ public final class CustomAnvilMenu extends ContainerInventory {
             # Anvil menu. Restart after changes.
             # holder: where the fake chest of the window is put (it is sent to the owner only, the world is not changed)
             #   auto    - a hidden spot in the ground near the player (closed by solid blocks on all sides, so nobody sees it);
-            #             if there is none (in the air, on water, in a cave) - the bottom of the world
+            #             if there is none (in the air, on water, in a cave) - the same as behind
+            #   behind  - a tiny entity without a hitbox 1.5 blocks behind the player, sent to the owner only
+            #             (nobody else sees it, it cannot be walked on, jumped on or stumbled over)
             #   hidden  - only the hidden spot near the player, otherwise the menu is not opened
-            #   bottom  - always the bottom of the world (-64 in the overworld, 0 in the Nether and the End)
+            #   bottom  - the bottom of the world (-64 in the overworld, 0 in the Nether and the End); the client closes
+            #             the window when it is far from the player
             #   barrier - like bottom, but the block is a barrier (invisible), experimental
             holder: auto
             # how far from the player (in blocks, 1-4) to look for the hidden spot
@@ -141,7 +149,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
             Config config = new Config(file, Config.YAML);
             String mode = config.getString("holder", "auto").toLowerCase();
             holderMode = switch (mode) {
-                case "hidden", "bottom", "barrier" -> mode;
+                case "behind", "hidden", "bottom", "barrier" -> mode;
                 default -> "auto";
             };
             searchRadius = Math.max(1, Math.min(4, config.getInt("search-radius", 2)));
@@ -200,16 +208,26 @@ public final class CustomAnvilMenu extends ContainerInventory {
         return new Vector3(player.getFloorX(), player.getLevel().getMinBlockY(), player.getFloorZ());
     }
 
-    /** @return the place of the carrier, null if the menu must not open (mode "hidden" and no hidden spot) */
-    private static Vector3 chooseHolderPlace(Player player) {
+    /** @return the carrier of the window, null if the menu must not open (mode "hidden" and no hidden spot) */
+    private static Holder chooseHolder(Player player) {
         return switch (holderMode) {
-            case "hidden" -> findHiddenSpot(player);
-            case "bottom", "barrier" -> bottomOfWorld(player);
+            case "behind" -> behindPlayer(player);
+            case "hidden" -> {
+                Vector3 spot = findHiddenSpot(player);
+                yield spot == null ? null : new Holder(spot, false);
+            }
+            case "bottom", "barrier" -> new Holder(bottomOfWorld(player), false);
             default -> {
-                Vector3 hidden = findHiddenSpot(player);
-                yield hidden != null ? hidden : bottomOfWorld(player);
+                Vector3 spot = findHiddenSpot(player);
+                yield spot != null ? new Holder(spot, false) : behindPlayer(player);
             }
         };
+    }
+
+    /** An entity 1.5 blocks behind the player, at the feet level. */
+    private static Holder behindPlayer(Player player) {
+        double yaw = Math.toRadians(player.getYaw());
+        return new Holder(new Vector3(player.getX() + Math.sin(yaw) * 1.5, player.getY(), player.getZ() - Math.cos(yaw) * 1.5), true);
     }
 
     /* ---------- entry points ---------- */
@@ -235,12 +253,12 @@ public final class CustomAnvilMenu extends ContainerInventory {
     private static void open(Player player, Item first, Item second, String name) {
         register();
         UUID id = player.getUniqueId();
-        Vector3 place = chooseHolderPlace(player);
-        if (place == null) {
+        Holder holder = chooseHolder(player);
+        if (holder == null) {
             player.sendMessage("§eВстаньте на землю (под ногами нужно хотя бы 3 слоя блоков) и повторите");
             return;
         }
-        CustomAnvilMenu menu = new CustomAnvilMenu(player, new Holder(place), first, second);
+        CustomAnvilMenu menu = new CustomAnvilMenu(player, holder, first, second);
         menu.newName = name;
         menu.showRenameButton();
         menu.showResult();
@@ -557,6 +575,26 @@ public final class CustomAnvilMenu extends ContainerInventory {
      * The real world is not changed.
      */
     private void spawnHolder() {
+        if (this.position.entity) {
+            AddEntityPacket add = new AddEntityPacket();
+            add.id = "minecraft:chest_minecart";
+            add.entityUniqueId = this.position.entityId;
+            add.entityRuntimeId = this.position.entityId;
+            add.x = (float) this.position.x;
+            add.y = (float) this.position.y;
+            add.z = (float) this.position.z;
+            add.metadata = new EntityMetadata()
+                    .putLong(Entity.DATA_FLAGS, (1L << Entity.DATA_FLAG_INVISIBLE) | (1L << Entity.DATA_FLAG_IMMOBILE))
+                    .putString(Entity.DATA_NAMETAG, TITLE)
+                    .putFloat(Entity.DATA_SCALE, 0.01f)
+                    .putFloat(Entity.DATA_BOUNDING_BOX_WIDTH, 0)
+                    .putFloat(Entity.DATA_BOUNDING_BOX_HEIGHT, 0)
+                    .putByte(Entity.DATA_CONTAINER_TYPE, 10)
+                    .putInt(Entity.DATA_CONTAINER_BASE_SIZE, this.getSize())
+                    .putInt(Entity.DATA_CONTAINER_EXTRA_SLOTS_PER_STRENGTH, 0);
+            this.owner.dataPacket(add);
+            return;
+        }
         UpdateBlockPacket block = new UpdateBlockPacket();
         block.x = this.position.getFloorX();
         block.y = this.position.getFloorY();
@@ -583,8 +621,23 @@ public final class CustomAnvilMenu extends ContainerInventory {
     }
 
     private void removeHolder() {
+        if (this.position.entity) {
+            if (this.owner.isOnline()) {
+                RemoveEntityPacket remove = new RemoveEntityPacket();
+                remove.eid = this.position.entityId;
+                this.owner.dataPacket(remove);
+            }
+            return;
+        }
         if (this.owner.isOnline() && this.owner.getLevel() == this.level) {
             this.level.sendBlocks(new Player[]{this.owner}, new Vector3[]{this.position});
+        }
+    }
+
+    @Override
+    protected void editOpenPacket(ContainerOpenPacket pk) {
+        if (this.position.entity) {
+            pk.entityId = this.position.entityId;
         }
     }
 
@@ -595,9 +648,12 @@ public final class CustomAnvilMenu extends ContainerInventory {
 
     public static final class Holder extends Vector3 implements InventoryHolder {
         private CustomAnvilMenu menu;
+        private final long entityId = Entity.entityCount++;
+        private final boolean entity;
 
-        Holder(Vector3 at) {
+        Holder(Vector3 at, boolean entity) {
             super(at.x, at.y, at.z);
+            this.entity = entity;
         }
 
         @Override
