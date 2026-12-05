@@ -4,7 +4,6 @@ import cn.nukkit.Player;
 import cn.nukkit.Server;
 import cn.nukkit.block.Block;
 import cn.nukkit.block.BlockAnvil;
-import cn.nukkit.blockentity.BlockEntity;
 import cn.nukkit.event.EventHandler;
 import cn.nukkit.event.EventPriority;
 import cn.nukkit.event.Listener;
@@ -121,19 +120,16 @@ public final class CustomAnvilMenu extends ContainerInventory {
         open(player, first, second);
     }
 
-    /** Opens the menu with the given items already inside. */
     /** For commands and plugins: opens the custom anvil for the player, wherever they are. */
     public static void openFor(Player player) {
         open(player, Item.get(Item.AIR), Item.get(Item.AIR));
     }
 
+    /** Opens the menu with the given items already inside. */
     public static void open(Player player, Item first, Item second) {
         register();
         UUID id = player.getUniqueId();
-        Vector3 at = findHidden(player);
-        if (at == null) {
-            at = findPlace(player);
-        }
+        Vector3 at = findBehind(player);
         CustomAnvilMenu menu = new CustomAnvilMenu(player, new Holder(at), first, second);
         PENDING.put(id, menu);
         menu.sendChest();
@@ -170,27 +166,12 @@ public final class CustomAnvilMenu extends ContainerInventory {
         return item != null && item.hasCompoundTag() && item.getNamedTag().contains(DECORATION);
     }
 
-    /** Item and book, whichever way round the player put them: {item, book, itemSlot, bookSlot}. */
-    private Object[] pair() {
-        Item a = this.getItem(FIRST);
-        Item b = this.getItem(SECOND);
-        if (a.getId() == Item.ENCHANTED_BOOK && !b.isNull() && b.getId() != Item.ENCHANTED_BOOK) {
-            return new Object[]{b, a, SECOND, FIRST};
-        }
-        return new Object[]{a, b, FIRST, SECOND};
-    }
-
     private void showResult() {
-        Object[] pair = this.pair();
-        CustomAnvilRecipe.Result result = CustomAnvilRecipe.compute((Item) pair[0], (Item) pair[1]);
+        CustomAnvilRecipe.Result result = CustomAnvilRecipe.compute(this.getItem(FIRST), this.getItem(SECOND));
         Item preview;
         if (result == null) {
             boolean any = !this.getItem(FIRST).isNull() && !this.getItem(SECOND).isNull();
             preview = decoration("minecraft:barrier", any ? "§r§cЭти предметы нельзя совместить" : "§r§7Результат");
-            String reason = any ? CustomAnvilRecipe.explain((Item) pair[0], (Item) pair[1]) : null;
-            if (reason != null) {
-                preview.setLore("§r§7" + reason);
-            }
         } else {
             preview = result.item().clone();
             List<String> lore = new ArrayList<>(List.of(preview.getLore()));
@@ -219,11 +200,8 @@ public final class CustomAnvilMenu extends ContainerInventory {
         }
         this.busy = true;
         try {
-            Object[] pair = this.pair();
-            Item first = ((Item) pair[0]).clone();
-            Item second = ((Item) pair[1]).clone();
-            int itemSlot = (int) pair[2];
-            int bookSlot = (int) pair[3];
+            Item first = this.getItem(FIRST).clone();
+            Item second = this.getItem(SECOND).clone();
             CustomAnvilRecipe.Result result = CustomAnvilRecipe.compute(first, second);
             if (result == null) {
                 return;
@@ -239,10 +217,10 @@ public final class CustomAnvilMenu extends ContainerInventory {
                 }
             }
             // take the ingredients and the levels first, then hand out the result
-            this.setItem(itemSlot, Item.get(Item.AIR), false);
+            this.setItem(FIRST, Item.get(Item.AIR), false);
             Item rest = second.clone();
             rest.setCount(rest.getCount() - 1);
-            this.setItem(bookSlot, rest.getCount() > 0 ? rest : Item.get(Item.AIR), false);
+            this.setItem(SECOND, rest.getCount() > 0 ? rest : Item.get(Item.AIR), false);
             if (!this.owner.isCreative()) {
                 this.owner.setExperience(this.owner.getExperience(), this.owner.getExperienceLevel() - result.cost());
             }
@@ -318,7 +296,43 @@ public final class CustomAnvilMenu extends ContainerInventory {
         }
     }
 
-    /** The menu opens wherever the player is: the fake chest goes next to them, preferably over the head. */
+    /**
+     * The fake chest always goes behind the player (opposite to where they look), above head height.
+     * It exists only on the owner's client (the packets go to the owner alone, the real world is never
+     * changed), so other players neither see it nor can run into it, and the owner cannot bump into it either.
+     */
+    private static Vector3 findBehind(Player player) {
+        Level level = player.getLevel();
+        double yaw = Math.toRadians(player.getYaw());
+        // the player looks along (-sin, cos), so behind is (sin, -cos)
+        double backX = Math.sin(yaw);
+        double backZ = -Math.cos(yaw);
+        int py = player.getFloorY();
+        int minY = level.getMinBlockY() + 1;
+        int maxY = level.getMaxBlockY() - 1;
+        int[] ups = {2, 3};
+        int[] distances = {2, 3, 4};
+        for (int pass = 0; pass < 2; ++pass) {
+            for (int up : ups) {
+                int y = py + up;
+                if (y < minY || y > maxY) {
+                    continue;
+                }
+                for (int distance : distances) {
+                    Vector3 pos = new Vector3(
+                            (int) Math.floor(player.getX() + backX * distance),
+                            y,
+                            (int) Math.floor(player.getZ() + backZ * distance));
+                    if (isFree(level, pos, pass == 0)) {
+                        return pos;
+                    }
+                }
+            }
+        }
+        return findPlace(player);
+    }
+
+    /** Fallback: the fake chest goes next to the player, preferably over the head. */
     private static Vector3 findPlace(Player player) {
         Level level = player.getLevel();
         int px = player.getFloorX();
@@ -343,47 +357,6 @@ public final class CustomAnvilMenu extends ContainerInventory {
             }
         }
         return new Vector3(px, Math.max(minY, Math.min(maxY, py + 2)), pz);
-    }
-
-    /**
-     * The fake chest goes into the ground under the player, between solid blocks on every side: nobody can see it,
-     * not even the player. Null if there is no such place (caves, water, a platform in the air).
-     */
-    private static Vector3 findHidden(Player player) {
-        Level level = player.getLevel();
-        int px = player.getFloorX();
-        int py = player.getFloorY();
-        int pz = player.getFloorZ();
-        int minY = level.getMinBlockY() + 1;
-        int maxY = level.getMaxBlockY() - 1;
-        int[][] ring = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-        for (int dy = -2; dy >= -5; --dy) {
-            int y = py + dy;
-            if (y < minY || y > maxY) {
-                continue;
-            }
-            for (int[] r : ring) {
-                Vector3 pos = new Vector3(px + r[0], y, pz + r[1]);
-                if (buried(level, pos)) {
-                    return pos;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static boolean buried(Level level, Vector3 pos) {
-        Block block = level.getBlock(pos);
-        if (block.getId() == 0 || !block.isSolid() || block.isTransparent() || level.getBlockEntity(pos) != null) {
-            return false;
-        }
-        for (BlockFace side : BlockFace.values()) {
-            Block next = level.getBlock(block.getSideVec(side));
-            if (!next.isSolid() || next.isTransparent() || next.getId() == Block.CHEST || next.getId() == Block.TRAPPED_CHEST) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static boolean isFree(Level level, Vector3 pos, boolean airOnly) {
