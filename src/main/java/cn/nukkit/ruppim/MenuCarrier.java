@@ -59,7 +59,10 @@ public final class MenuCarrier {
         int rows = Math.min(6, (slots + 8) / 9);
 
         EntityMetadata metadata = new EntityMetadata()
-                .putLong(Entity.DATA_FLAGS, 1L << Entity.DATA_FLAG_INVISIBLE)
+                .putLong(Entity.DATA_FLAGS, (1L << Entity.DATA_FLAG_INVISIBLE) | (1L << Entity.DATA_FLAG_IMMOBILE)
+                        | (1L << Entity.DATA_FLAG_SILENT))
+                // no interaction button ("ride" / "sit") when the player aims at the carrier
+                .putString(Entity.DATA_INTERACTIVE_TAG, "")
                 // first digit = rows (1-6), second = 0 (no scroll)
                 .putString(Entity.DATA_NAMETAG, "§" + rows + "§0§r§r§r§r§r§r§r§r§r" + title)
                 .putFloat(Entity.DATA_BOUNDING_BOX_WIDTH, 0f)
