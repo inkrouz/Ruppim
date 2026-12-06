@@ -58,8 +58,9 @@ import java.util.UUID;
  * Ruppim: the anvil. It replaces the vanilla anvil screen completely: custom enchantments, over-level books, mixed
  * potions ({@link CustomAnvilRecipe}), ordinary repair and enchanting ({@link VanillaAnvilRecipe}).
  * <p>
- * No block is faked: the window belongs to an invisible entity that is sent to its owner only and removed on close.
- * The result is always computed by the server.
+ * No block is faked: the window belongs to an invisible entity ({@link MenuCarrier}) that is sent to its owner only
+ * and removed on close. Chests and the older minecart carrier are kept only as a fallback or by an explicit setting
+ * in AnvilMenu/config.yml. The result is always computed by the server.
  */
 public final class CustomAnvilMenu extends ContainerInventory {
 
@@ -122,20 +123,25 @@ public final class CustomAnvilMenu extends ContainerInventory {
 
     private static final String DEFAULT_CONFIG = """
             # Anvil menu. Restart after changes.
-            # holder: where the fake chest of the window is put (it is sent to the owner only, the world is not changed)
-            #   auto    - a hidden spot in the ground near the player (closed by solid blocks on all sides, so nobody sees it);
-            #             if there is none (in the air, on water, in a cave) - the same as behind
+            # holder: what the window hangs on. Nothing is placed in the world in the modes entity and auto.
+            #   entity  - an invisible entity inventoryui:inventoryui sent to the owner only, no block at all
+            #             (needs enable-experiment-mode and the InventoryUIResourcePack, force-resources=true);
+            #             if the entity could not be registered the window does not open
+            #   auto    - entity, and only if it could not be registered: a hidden spot in the ground near the player
+            #             (a chest sent to the owner only, closed by solid blocks on all sides), else the same as behind
             #   behind  - a tiny entity without a hitbox 1.5 blocks behind the player, sent to the owner only
             #             (nobody else sees it, it cannot be walked on, jumped on or stumbled over)
             #   hidden  - only the hidden spot near the player, otherwise the menu is not opened
             #   bottom  - the bottom of the world (-64 in the overworld, 0 in the Nether and the End); the client closes
             #             the window when it is far from the player
             #   barrier - like bottom, but the block is a barrier (invisible), experimental
-            holder: auto
+            holder: entity
             # how far from the player (in blocks, 1-4) to look for the hidden spot
             search-radius: 2
             """;
-    private static String holderMode = "auto";
+    private static String holderMode = "entity";
+    /** the invisible entity type is registered, so no block is needed */
+    private static boolean carrierReady;
     private static int searchRadius = 2;
 
     private static void loadConfig() {
@@ -149,7 +155,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
             Config config = new Config(file, Config.YAML);
             String mode = config.getString("holder", "auto").toLowerCase();
             holderMode = switch (mode) {
-                case "behind", "hidden", "bottom", "barrier" -> mode;
+                case "entity", "behind", "hidden", "bottom", "barrier" -> mode;
                 default -> "auto";
             };
             searchRadius = Math.max(1, Math.min(4, config.getInt("search-radius", 2)));
@@ -210,16 +216,23 @@ public final class CustomAnvilMenu extends ContainerInventory {
 
     /** @return the carrier of the window, null if the menu must not open (mode "hidden" and no hidden spot) */
     private static Holder chooseHolder(Player player) {
+        if (carrierReady && ("entity".equals(holderMode) || "auto".equals(holderMode))) {
+            // no block at all: the window hangs on an invisible entity at the player
+            return new Holder(new Vector3(player.getX(), player.getY(), player.getZ()), true, true);
+        }
+        if ("entity".equals(holderMode)) {
+            return null;
+        }
         return switch (holderMode) {
             case "behind" -> behindPlayer(player);
             case "hidden" -> {
                 Vector3 spot = findHiddenSpot(player);
-                yield spot == null ? null : new Holder(spot, false);
+                yield spot == null ? null : new Holder(spot, false, false);
             }
-            case "bottom", "barrier" -> new Holder(bottomOfWorld(player), false);
+            case "bottom", "barrier" -> new Holder(bottomOfWorld(player), false, false);
             default -> {
                 Vector3 spot = findHiddenSpot(player);
-                yield spot != null ? new Holder(spot, false) : behindPlayer(player);
+                yield spot != null ? new Holder(spot, false, false) : behindPlayer(player);
             }
         };
     }
@@ -227,7 +240,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
     /** An entity 1.5 blocks behind the player, at the feet level. */
     private static Holder behindPlayer(Player player) {
         double yaw = Math.toRadians(player.getYaw());
-        return new Holder(new Vector3(player.getX() + Math.sin(yaw) * 1.5, player.getY(), player.getZ() - Math.cos(yaw) * 1.5), true);
+        return new Holder(new Vector3(player.getX() + Math.sin(yaw) * 1.5, player.getY(), player.getZ() - Math.cos(yaw) * 1.5), true, false);
     }
 
     /* ---------- entry points ---------- */
@@ -238,6 +251,16 @@ public final class CustomAnvilMenu extends ContainerInventory {
         }
         registered = true;
         loadConfig();
+        // before the network identifiers are built at the server start, otherwise clients do not know the entity
+        carrierReady = MenuCarrier.register();
+        if (carrierReady) {
+            Server.getInstance().getLogger().info("AnvilMenu: the window hangs on an invisible entity, no block is faked "
+                    + "(needs the InventoryUIResourcePack with force-resources=true)");
+        } else {
+            Server.getInstance().getLogger().warning("AnvilMenu: the entity " + MenuCarrier.ID + " is not registered "
+                    + "(enable-experiment-mode must be true), " + ("entity".equals(holderMode)
+                    ? "the anvil will not open" : "using the older carrier modes"));
+        }
         Server.getInstance().getEventBus().subscribe(new Events());
     }
 
@@ -255,7 +278,9 @@ public final class CustomAnvilMenu extends ContainerInventory {
         UUID id = player.getUniqueId();
         Holder holder = chooseHolder(player);
         if (holder == null) {
-            player.sendMessage("§eВстаньте на землю (под ногами нужно хотя бы 3 слоя блоков) и повторите");
+            player.sendMessage("entity".equals(holderMode)
+                    ? "§cНаковальня сейчас недоступна: на сервере не включено меню без блока (сообщите администратору)"
+                    : "§eВстаньте на землю (под ногами нужно хотя бы 3 слоя блоков) и повторите");
             return;
         }
         CustomAnvilMenu menu = new CustomAnvilMenu(player, holder, first, second);
@@ -570,11 +595,15 @@ public final class CustomAnvilMenu extends ContainerInventory {
     /* ---------- the invisible holder of the window ---------- */
 
     /**
-     * Puts a chest at the very bottom of the world (-64 in the overworld, 0 in the Nether and the End) for the owner
-     * only: a vehicle entity ignores the invisible flag in Bedrock and was seen under the player's feet.
-     * The real world is not changed.
+     * Shows the owner what the window hangs on: the invisible {@link MenuCarrier} entity (no block), or in the older
+     * modes a chest (hidden spot, bottom of the world, barrier) or a minecart. Only the owner gets these packets,
+     * the real world is not changed.
      */
     private void spawnHolder() {
+        if (this.position.carrier) {
+            MenuCarrier.spawn(this.owner, this.position.entityId, this.getSize(), TITLE);
+            return;
+        }
         if (this.position.entity) {
             AddEntityPacket add = new AddEntityPacket();
             add.id = "minecraft:chest_minecart";
@@ -621,6 +650,12 @@ public final class CustomAnvilMenu extends ContainerInventory {
     }
 
     private void removeHolder() {
+        if (this.position.carrier) {
+            if (this.owner.isOnline()) {
+                MenuCarrier.remove(this.owner, this.position.entityId);
+            }
+            return;
+        }
         if (this.position.entity) {
             if (this.owner.isOnline()) {
                 RemoveEntityPacket remove = new RemoveEntityPacket();
@@ -650,10 +685,13 @@ public final class CustomAnvilMenu extends ContainerInventory {
         private CustomAnvilMenu menu;
         private final long entityId = Entity.entityCount++;
         private final boolean entity;
+        /** the entity is the invisible MenuCarrier (and not a minecart), nothing is placed in the world */
+        private final boolean carrier;
 
-        Holder(Vector3 at, boolean entity) {
+        Holder(Vector3 at, boolean entity, boolean carrier) {
             super(at.x, at.y, at.z);
             this.entity = entity;
+            this.carrier = carrier;
         }
 
         @Override
