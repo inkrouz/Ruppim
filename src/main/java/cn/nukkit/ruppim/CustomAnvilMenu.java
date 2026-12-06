@@ -129,8 +129,7 @@ public final class CustomAnvilMenu extends ContainerInventory {
             #             if the entity could not be registered the window does not open
             #   auto    - entity, and only if it could not be registered: a hidden spot in the ground near the player
             #             (a chest sent to the owner only, closed by solid blocks on all sides), else the same as behind
-            #   behind  - a tiny minecart-like entity sent to the owner only, put inside the ground behind solid blocks
-            #             (so it cannot be aimed at: no "ride" prompt); without such a place 1.5 blocks behind the player
+            #   behind  - a tiny entity without a hitbox 1.5 blocks behind the player, sent to the owner only
             #             (nobody else sees it, it cannot be walked on, jumped on or stumbled over)
             #   hidden  - only the hidden spot near the player, otherwise the menu is not opened
             #   bottom  - the bottom of the world (-64 in the overworld, 0 in the Nether and the End); the client closes
@@ -238,16 +237,8 @@ public final class CustomAnvilMenu extends ContainerInventory {
         };
     }
 
-    /**
-     * The temporary minecart. It is put inside the ground behind solid blocks when there is such a place: the client
-     * cannot aim at it through the blocks, so no "ride" prompt or button appears. Only when there is no hidden place
-     * it goes 1.5 blocks behind the player at the feet level.
-     */
+    /** An entity 1.5 blocks behind the player, at the feet level. */
     private static Holder behindPlayer(Player player) {
-        Vector3 spot = findHiddenSpot(player);
-        if (spot != null) {
-            return new Holder(new Vector3(spot.x + 0.5, spot.y + 0.5, spot.z + 0.5), true, false);
-        }
         double yaw = Math.toRadians(player.getYaw());
         return new Holder(new Vector3(player.getX() + Math.sin(yaw) * 1.5, player.getY(), player.getZ() - Math.cos(yaw) * 1.5), true, false);
     }
