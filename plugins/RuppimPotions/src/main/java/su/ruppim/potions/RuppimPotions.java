@@ -19,12 +19,25 @@ public class RuppimPotions extends PluginBase {
     private final Map<UUID, AnvilMenu> menus = new HashMap<>();
     private int cost;
     private int openDelay;
+    private boolean entityMode;
+
+    @Override
+    public void onLoad() {
+        // must happen before players join; needs the experiment mode of the core
+        this.entityMode = EntityMenu.register();
+        if (this.entityMode) {
+            getLogger().info("Меню без блока: невидимая сущность (нужен ресурспак InventoryUIResourcePack, force-resources=true)");
+        } else {
+            getLogger().warning("Не удалось зарегистрировать сущность inventoryui:inventoryui (включите enable-experiment-mode). "
+                    + "Работает запасной режим: скрытый сундук в породе.");
+        }
+    }
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         this.cost = Math.max(0, getConfig().getInt("cost-levels", 5));
-        // ticks between sending the fake chest and opening its window (20 ticks = 1 second)
+        // ticks between sending the entity (or the fallback chest) and opening the window (20 ticks = 1 second)
         this.openDelay = Math.max(1, getConfig().getInt("open-delay-ticks", 10));
         getServer().getPluginManager().registerEvents(new MenuListener(this), this);
     }
@@ -51,31 +64,39 @@ public class RuppimPotions extends PluginBase {
             return;
         }
         this.close(player);
-        Vector3 at = findHiddenPlace(player);
-        if (at == null) {
-            player.sendMessage("§eВстаньте на землю (под ногами нужно хотя бы 3 слоя блоков) и повторите");
-            return;
+        AnvilMenu menu;
+        if (this.entityMode) {
+            // no block at all: the window hangs on an invisible entity that only this player gets
+            menu = new AnvilMenu(player, new AnvilMenu.Holder(player), this.cost);
+            this.menus.put(player.getUniqueId(), menu);
+            menu.spawnEntity();
+        } else {
+            Vector3 at = findHiddenPlace(player);
+            if (at == null) {
+                player.sendMessage("§eВстаньте на землю (под ногами нужно хотя бы 3 слоя блоков) и повторите");
+                return;
+            }
+            menu = new AnvilMenu(player, new AnvilMenu.Holder(at), this.cost);
+            this.menus.put(player.getUniqueId(), menu);
+            menu.sendChest();
         }
-        AnvilMenu menu = new AnvilMenu(player, new AnvilMenu.Holder(at), this.cost);
-        this.menus.put(player.getUniqueId(), menu);
-        menu.sendChest();
-        // the client needs a moment to create the chest before its window can open
+        // the client needs a moment to create the entity (or chest) before its window can open
         getServer().getScheduler().scheduleDelayedTask(this, () -> this.show(player, menu), this.openDelay);
     }
 
-    /** Opens the window of the menu once the client has the chest. */
+    /** Opens the window of the menu once the client has the entity (or the fallback chest). */
     private void show(Player player, AnvilMenu menu) {
         if (this.menus.get(player.getUniqueId()) != menu) {
             return; // closed or replaced by a newer menu while waiting
         }
         if (!player.isOnline() || !player.isAlive() || player.getLevel() != menu.level()) {
             this.menus.remove(player.getUniqueId());
-            menu.restoreBlock();
+            menu.release();
             return;
         }
         if (player.addWindow(menu) == -1) {
             this.menus.remove(player.getUniqueId());
-            menu.restoreBlock();
+            menu.release();
             player.sendMessage("§cНе удалось открыть меню, закройте инвентарь и повторите");
         }
     }
@@ -87,7 +108,7 @@ public class RuppimPotions extends PluginBase {
     }
 
     /**
-     * The fake chest must never be seen: it goes into the ground, at a block that is closed by full blocks
+     * Fallback mode only. The fake chest must never be seen: it goes into the ground, at a block that is closed by full blocks
      * on all six sides. Nearest places are tried first.
      *
      * @return null if there is no such place near the player
@@ -137,7 +158,7 @@ public class RuppimPotions extends PluginBase {
         if (player.getWindowId(menu) != -1) {
             player.removeWindow(menu);
         } else {
-            menu.restoreBlock();
+            menu.release();
         }
     }
 

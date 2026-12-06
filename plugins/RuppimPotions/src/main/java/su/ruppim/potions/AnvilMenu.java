@@ -3,7 +3,7 @@ package su.ruppim.potions;
 import cn.nukkit.Player;
 import cn.nukkit.block.Block;
 import cn.nukkit.block.BlockID;
-import cn.nukkit.inventory.ContainerInventory;
+import cn.nukkit.inventory.BaseInventory;
 import cn.nukkit.inventory.CustomAnvilRecipe;
 import cn.nukkit.inventory.InventoryHolder;
 import cn.nukkit.inventory.InventoryType;
@@ -16,7 +16,10 @@ import cn.nukkit.math.Vector3;
 import cn.nukkit.nbt.NBTIO;
 import cn.nukkit.nbt.tag.CompoundTag;
 import cn.nukkit.network.protocol.BlockEntityDataPacket;
+import cn.nukkit.network.protocol.ContainerClosePacket;
+import cn.nukkit.network.protocol.ContainerOpenPacket;
 import cn.nukkit.network.protocol.UpdateBlockPacket;
+import cn.nukkit.network.protocol.types.inventory.ContainerType;
 import cn.nukkit.registry.Registries;
 
 import java.io.IOException;
@@ -25,10 +28,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The "anvil" made of a fake chest that only its owner sees:
+ * The potion "anvil" menu that only its owner sees:
  * [input 1] (+) [input 2] (=) [result]. Everything else is decoration.
+ * <p>
+ * Normally the window is opened through an invisible entity ({@link EntityMenu}) and nothing is placed in the world.
+ * Only if that entity type could not be registered, a chest is shown on the client inside solid rock (fallback).
  */
-final class AnvilMenu extends ContainerInventory {
+final class AnvilMenu extends BaseInventory {
 
     static final int FIRST = 10;
     static final int SECOND = 12;
@@ -37,7 +43,7 @@ final class AnvilMenu extends ContainerInventory {
     private static final int ARROW = 13;
     private static final String DECORATION = "ruppimMenu";
 
-    /** the position of the fake chest */
+    /** the position the window belongs to: the player's feet, or the hidden chest in the fallback mode */
     static final class Holder extends Vector3 implements InventoryHolder {
         private AnvilMenu menu;
 
@@ -56,6 +62,8 @@ final class AnvilMenu extends ContainerInventory {
     private final Holder position;
     private final int cost;
     private boolean closed;
+    /** id of the invisible entity the window is opened through, -1 in the fallback chest mode */
+    private long entityId = -1;
 
     AnvilMenu(Player owner, Holder position, int cost) {
         super(position, InventoryType.CHEST);
@@ -102,7 +110,12 @@ final class AnvilMenu extends ContainerInventory {
         return MixedPotion.compute(one, one.clone()) != null;
     }
 
-    /** Places the chest block on the client; the real world is not changed. */
+    /** Sends the invisible entity to the owner; no block is placed anywhere. */
+    void spawnEntity() {
+        this.entityId = EntityMenu.spawn(this.owner, this.getSize(), "Наковальня зелий");
+    }
+
+    /** Fallback only: places the chest block on the client; the real world is not changed. */
     void sendChest() {
         UpdateBlockPacket block = new UpdateBlockPacket();
         block.x = this.position.getFloorX();
@@ -129,10 +142,34 @@ final class AnvilMenu extends ContainerInventory {
         this.owner.dataPacket(data);
     }
 
-    void restoreBlock() {
-        if (this.owner.isOnline() && this.owner.getLevel() == this.level) {
+    /** Takes away whatever was shown to the owner for this window: the entity, or the fallback chest. */
+    void release() {
+        if (!this.owner.isOnline()) {
+            this.entityId = -1;
+            return;
+        }
+        if (this.entityId >= 0) {
+            EntityMenu.remove(this.owner, this.entityId);
+            this.entityId = -1;
+        } else if (this.owner.getLevel() == this.level) {
             this.level.sendBlocks(new Player[]{this.owner}, new Vector3[]{this.position});
         }
+    }
+
+    @Override
+    public void onOpen(Player who) {
+        super.onOpen(who);
+        ContainerOpenPacket open = new ContainerOpenPacket();
+        open.windowId = who.getWindowId(this);
+        open.type = this.getType().getNetworkType();
+        open.x = this.position.getFloorX();
+        open.y = this.position.getFloorY();
+        open.z = this.position.getFloorZ();
+        if (this.entityId >= 0) {
+            open.entityId = this.entityId;
+        }
+        who.dataPacket(open);
+        this.sendContents(who);
     }
 
     /** pairs that can be combined: the smaller of the two stacks */
@@ -228,6 +265,13 @@ final class AnvilMenu extends ContainerInventory {
 
     @Override
     public void onClose(Player who) {
+        if (who.getClosingWindowId() != Integer.MAX_VALUE) {
+            ContainerClosePacket close = new ContainerClosePacket();
+            close.windowId = who.getWindowId(this);
+            close.wasServerInitiated = who.getClosingWindowId() != close.windowId;
+            close.type = ContainerType.from(this.getType().getNetworkType());
+            who.dataPacket(close);
+        }
         super.onClose(who);
         if (who != this.owner || this.closed) {
             return;
@@ -239,6 +283,6 @@ final class AnvilMenu extends ContainerInventory {
                 this.level.dropItem(who, left);
             }
         }
-        this.restoreBlock();
+        this.release();
     }
 }
