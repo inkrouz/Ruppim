@@ -150,7 +150,8 @@ public class WorldSettings extends OkaeriConfig {
         @Comment("Полная ширина мира по Z (3000 = от -1500 до 1500)")
         private int sizeZ = 3000;
 
-        @Comment("Миры с границей (имена папок). Пустой список = все миры")
+        @Comment({"Граница всегда действует в основном мире, nether, the_end и в новых мирах, сгенерированных сервером.",
+                "Сюда можно добавить ещё миры (имена папок). Остальные миры (лобби, арены, копии дуэлей) без границы"})
         private List<String> worlds = new ArrayList<>();
 
         @CustomKey("op-bypass")

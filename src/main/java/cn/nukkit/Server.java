@@ -1929,6 +1929,7 @@ public class Server {
 
             level.initLevel();
             level.setTickRate(this.settings.performance().baseTickRate());
+            cn.nukkit.level.WorldBorder.markGenerated(level);
         } catch (Exception e) {
             log.error(this.baseLang.translateString("nukkit.level.generationError", new String[]{name, Utils.getExceptionMessage(e)}));
             return false;
