@@ -2592,8 +2592,6 @@ public class Level implements ChunkManager, Metadatable {
 
             if ((player.isSurvival() || player.isAdventure()) && !target.isBreakable(item)) {
                 ev.setCancelled();
-            } else if (!player.isOp() && isInSpawnRadius(target)) {
-                ev.setCancelled();
             } else if (!ev.getInstaBreak() && ev.isFastBreak()) {
                 ev.setCancelled();
             }
@@ -2730,10 +2728,6 @@ public class Level implements ChunkManager, Metadatable {
                 ev.setCancelled();
             }
 
-            if (!player.isOp() && isInSpawnRadius(target)) {
-                ev.setCancelled();
-            }
-
             if (ev.call()) {
                 target.onTouch(vector, item, face, fx, fy, fz, player, ev.getAction());
                 if (ev.getAction() == Action.RIGHT_CLICK_BLOCK) {
@@ -2851,10 +2845,6 @@ public class Level implements ChunkManager, Metadatable {
                 }
             }
 
-            if (!player.isOp() && isInSpawnRadius(target)) {
-                event.setCancelled();
-            }
-
             if (!event.call()) {
                 return null;
             }
@@ -2953,12 +2943,6 @@ public class Level implements ChunkManager, Metadatable {
         }
         this.getVibrationManager().callVibrationEvent(new VibrationEvent(player, block.add(0.5, 0.5, 0.5), VanillaVibrationTypes.BLOCK_PLACE));
         return item;
-    }
-
-    public boolean isInSpawnRadius(Vector3 vector3) {
-        return server.getSettings().world().spawnProtection() > -1 &&
-                new Vector2(vector3.x, vector3.z).distance(new Vector2(this.getSpawnLocation().x, this.getSpawnLocation().z)) <=
-                        server.getSettings().world().spawnProtection();
     }
 
     public Entity getEntity(long entityId) {
