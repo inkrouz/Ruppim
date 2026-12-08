@@ -40,9 +40,6 @@ public class WorldSettings extends OkaeriConfig {
     @CustomKey("view-distance")
     private int viewDistance = 8;
 
-    @CustomKey("spawn-protection")
-    private int spawnProtection = 10;
-
     private Difficulty difficulty = Difficulty.NORMAL;
 
     @CustomKey("allow-pvp")

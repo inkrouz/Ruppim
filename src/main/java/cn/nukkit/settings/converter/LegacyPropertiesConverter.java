@@ -94,7 +94,6 @@ public class LegacyPropertiesConverter {
         world.generatorSettings(this.getPropertyString("generator-settings", world.generatorSettings()));
         world.loadAllWorlds(this.getPropertyBoolean("load-all-worlds", world.loadAllWorlds()));
         world.viewDistance(this.getPropertyInt("view-distance", world.viewDistance()));
-        world.spawnProtection(this.getPropertyInt("spawn-protection", world.spawnProtection()));
         world.difficulty(Difficulty.byName(
                 this.getPropertyString("difficulty", world.difficulty().getLowerName())
         ));
