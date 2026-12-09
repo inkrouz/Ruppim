@@ -22,6 +22,7 @@ import cn.nukkit.network.protocol.EntityEventPacket;
 
 import cn.nukkit.level.Sound;
 import cn.nukkit.nativecore.RuppimNative;
+import cn.nukkit.ruppim.NativeSettings;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -50,8 +51,9 @@ public class SimpleMobAI {
                            float damage, double speed, double range, int cooldown) {
     }
 
-    private static final boolean ENABLED = Boolean.parseBoolean(System.getProperty("ruppim.mobai", "true"));
-    private static final double ACTIVE_RANGE_SQ = 48 * 48;
+    private static final NativeSettings SETTINGS = NativeSettings.get();
+    private static final boolean ENABLED = Boolean.parseBoolean(System.getProperty("ruppim.mobai", "true")) && SETTINGS.mobAi;
+    private static final double ACTIVE_RANGE_SQ = SETTINGS.mobActiveRange * SETTINGS.mobActiveRange;
 
     // Exact classes only, so plugin subclasses (NPCs, bosses) keep their own behaviour
     private static final Map<Class<?>, Profile> PROFILES = new HashMap<>();
@@ -160,8 +162,9 @@ public class SimpleMobAI {
     private record PathResult(int[] cells, int ox, int oy, int oz) {
     }
 
-    private static final ExecutorService PATHS = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "Ruppim-Paths");
+    private static final java.util.concurrent.atomic.AtomicInteger PATH_THREAD = new java.util.concurrent.atomic.AtomicInteger();
+    private static final ExecutorService PATHS = Executors.newFixedThreadPool(SETTINGS.pathThreads, r -> {
+        Thread thread = new Thread(r, "Ruppim-Paths-" + PATH_THREAD.incrementAndGet());
         thread.setDaemon(true);
         return thread;
     });
@@ -199,7 +202,7 @@ public class SimpleMobAI {
     public void tick(int now) {
         checkHurt(now);
         if (now >= nextSearch) {
-            nextSearch = now + 10;
+            nextSearch = now + SETTINGS.mobSearchInterval;
             search(now);
         }
         if (!active) {
@@ -563,13 +566,13 @@ public class SimpleMobAI {
         }
         if (snapshotTick != now) {
             snapshotTick = now;
-            snapshotsLeft = 2;
+            snapshotsLeft = SETTINGS.pathSnapshotsPerTick;
         }
         if (snapshotsLeft <= 0) {
             return;
         }
         snapshotsLeft--;
-        nextPath = now + 20;
+        nextPath = now + SETTINGS.pathInterval;
 
         final int w = 33;
         final int h = 16;

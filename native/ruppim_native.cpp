@@ -8,6 +8,8 @@
 #include <vector>
 #include <queue>
 #include <algorithm>
+#include <atomic>
+#include "ruppim_items.hpp"
 
 namespace {
 
@@ -42,6 +44,9 @@ double noise(int64_t seed, int x, int z, int cell) {
     double bottom = c + (d - c) * sx;
     return top + (bottom - top) * sz;
 }
+
+// A* node budget, set from c++.yml (mob-ai.path-max-nodes)
+std::atomic<int> g_maxExpanded{4000};
 
 } // namespace
 
@@ -164,7 +169,7 @@ JNIEXPORT jint JNICALL Java_cn_nukkit_nativecore_RuppimNative_findPath0(
     static const int DX[8] = {1, -1, 0, 0, 1, 1, -1, -1};
     static const int DZ[8] = {0, 0, 1, -1, 1, -1, 1, -1};
 
-    while (!open.empty() && expanded < 4000) {
+    while (!open.empty() && expanded < g_maxExpanded.load()) {
         int cur = open.top().second;
         open.pop();
         if (closed[cur]) continue;
@@ -211,6 +216,34 @@ JNIEXPORT jint JNICALL Java_cn_nukkit_nativecore_RuppimNative_findPath0(
     }
     env->SetIntArrayRegion(outArr, 0, count * 3, out.data());
     return count;
+}
+
+// Limits from c++.yml: maximal number of A* nodes per search
+JNIEXPORT void JNICALL Java_cn_nukkit_nativecore_RuppimNative_setLimits0(JNIEnv*, jclass, jint maxExpanded) {
+    g_maxExpanded.store(std::max(100, std::min(100000, (int) maxExpanded)));
+}
+
+// Plan for merging dropped item stacks, see ruppim_items.hpp. @return number of moves
+JNIEXPORT jint JNICALL Java_cn_nukkit_nativecore_RuppimNative_mergeItems0(
+        JNIEnv* env, jclass, jint n, jdoubleArray posArr, jintArray keyArr, jintArray groupArr,
+        jintArray countArr, jintArray maxArr, jdouble radius,
+        jintArray fromArr, jintArray toArr, jintArray amountArr) {
+    if (n < 2) return 0;
+    std::vector<jdouble> pos((size_t) n * 3);
+    std::vector<jint> key(n), group(n), count(n), maxs(n);
+    env->GetDoubleArrayRegion(posArr, 0, n * 3, pos.data());
+    env->GetIntArrayRegion(keyArr, 0, n, key.data());
+    env->GetIntArrayRegion(groupArr, 0, n, group.data());
+    env->GetIntArrayRegion(countArr, 0, n, count.data());
+    env->GetIntArrayRegion(maxArr, 0, n, maxs.data());
+    jint cap = env->GetArrayLength(fromArr);
+    std::vector<jint> from(cap), to(cap), amount(cap);
+    int moves = ruppim::merge_items(n, pos.data(), key.data(), group.data(), count.data(), maxs.data(), radius,
+                                    from.data(), to.data(), amount.data(), cap);
+    env->SetIntArrayRegion(fromArr, 0, moves, from.data());
+    env->SetIntArrayRegion(toArr, 0, moves, to.data());
+    env->SetIntArrayRegion(amountArr, 0, moves, amount.data());
+    return moves;
 }
 
 } // extern "C"

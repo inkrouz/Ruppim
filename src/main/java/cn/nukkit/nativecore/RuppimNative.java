@@ -1,12 +1,15 @@
 package cn.nukkit.nativecore;
 
+import cn.nukkit.ruppim.NativeSettings;
 import lombok.extern.log4j.Log4j2;
 
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.PriorityQueue;
 
@@ -30,9 +33,28 @@ public final class RuppimNative {
         return AVAILABLE;
     }
 
+    /** A* node budget of the Java fallback (no initializer: it is set by load() while the class initialises) */
+    private static volatile int maxNodes;
+
     private static boolean load() {
+        NativeSettings settings = NativeSettings.get();
+        maxNodes = settings.pathMaxNodes;
         if (!Boolean.parseBoolean(System.getProperty("ruppim.native", "true"))) {
             return false;
+        }
+        if (!settings.enabled) {
+            log.info("Native core is disabled in c++.yml, the Java implementation is used");
+            return false;
+        }
+        if (!settings.libraryPath.isEmpty()) {
+            try {
+                System.load(Path.of(settings.libraryPath).toAbsolutePath().toString());
+                log.info("Native core loaded from {}", settings.libraryPath);
+                applyLimits(settings);
+                return true;
+            } catch (Throwable t) {
+                log.warn("Native core could not be loaded from {} ({}), using the bundled one", settings.libraryPath, t.toString());
+            }
         }
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
@@ -60,12 +82,53 @@ public final class RuppimNative {
             Files.copy(in, file, StandardCopyOption.REPLACE_EXISTING);
             System.load(file.toAbsolutePath().toString());
             log.info("Native core loaded ({}-{})", platform, cpu);
+            applyLimits(settings);
             return true;
         } catch (Throwable t) {
             log.warn("Native core failed to load, using the Java implementation: {}", t.toString());
             return false;
         }
     }
+
+    private static void applyLimits(NativeSettings settings) {
+        try {
+            setLimits0(settings.pathMaxNodes);
+        } catch (UnsatisfiedLinkError e) {
+            log.warn("The native core is older than the server: the settings of c++.yml are only partly applied");
+        }
+    }
+
+    /** One line per part: where it runs now (c++.yml: log-status) */
+    public static void logStatus() {
+        NativeSettings settings = NativeSettings.get();
+        if (!settings.logStatus) {
+            return;
+        }
+        log.info("C++ core: {} | pathfinding={}, cavern={}, item-merge={} | batch-merge={}, mob-view-distance={}, mob-ai={}",
+                AVAILABLE ? "loaded" : "Java fallback",
+                nativeFor("pathfinding") ? "C++" : "Java", nativeFor("cavern") ? "C++" : "Java",
+                nativeFor("item-merge") ? "C++" : "Java", settings.batchMerge ? "on" : "off",
+                settings.mobViewDistance == 0 ? "off" : settings.mobViewDistance, settings.mobAi ? "on" : "off");
+    }
+
+    /** @return true when the part runs in C++ now (the library is loaded and the module is on in c++.yml) */
+    public static boolean nativeFor(String module) {
+        if (!AVAILABLE) {
+            return false;
+        }
+        NativeSettings settings = NativeSettings.get();
+        return switch (module) {
+            case "pathfinding" -> settings.pathfinding;
+            case "cavern" -> settings.cavern;
+            case "item-merge" -> settings.itemMerge;
+            default -> true;
+        };
+    }
+
+    private static native void setLimits0(int maxExpanded);
+
+    private static native int mergeItems0(int n, double[] pos, int[] key, int[] group, int[] count, int[] max,
+                                          double radius, int[] outFrom, int[] outTo, int[] outAmount);
 
     private static native void cavern0(long seed, int chunkX, int chunkZ, int floorY, int margin,
                                        int[] boxes, int[] ceil, byte[] decor, byte[] shell);
@@ -83,7 +146,7 @@ public final class RuppimNative {
      */
     public static void cavern(long seed, int chunkX, int chunkZ, int floorY, int margin,
                               int[] boxes, int[] ceil, byte[] decor, byte[] shell) {
-        if (AVAILABLE) {
+        if (nativeFor("cavern")) {
             try {
                 cavern0(seed, chunkX, chunkZ, floorY, margin, boxes, ceil, decor, shell);
                 return;
@@ -101,7 +164,7 @@ public final class RuppimNative {
      */
     public static int findPath(byte[] solid, int w, int h, int d, int sx, int sy, int sz,
                                int gx, int gy, int gz, int height, int[] out) {
-        if (AVAILABLE) {
+        if (nativeFor("pathfinding")) {
             try {
                 return findPath0(solid, w, h, d, sx, sy, sz, gx, gy, gz, height, out);
             } catch (UnsatisfiedLinkError e) {
@@ -111,7 +174,103 @@ public final class RuppimNative {
         return findPathJava(solid, w, h, d, sx, sy, sz, gx, gy, gz, height, out);
     }
 
+    /**
+     * Plan for merging dropped item stacks that lie next to each other (see EntityItem.mergeAll).
+     * Items merge when kind and group are equal and every axis differs by at most radius.
+     *
+     * @param pos x, y, z of every item
+     * @return number of moves written to outFrom / outTo / outAmount: items[from] gives amount to items[to]
+     */
+    public static int mergeItems(int n, double[] pos, int[] key, int[] group, int[] count, int[] max,
+                                 double radius, int[] outFrom, int[] outTo, int[] outAmount) {
+        if (n < 2) {
+            return 0;
+        }
+        if (nativeFor("item-merge")) {
+            try {
+                return mergeItems0(n, pos, key, group, count, max, radius, outFrom, outTo, outAmount);
+            } catch (UnsatisfiedLinkError e) {
+                log.warn("Native mergeItems() is missing, using Java");
+            }
+        }
+        return mergeItemsJava(n, pos, key, group, count, max, radius, outFrom, outTo, outAmount);
+    }
+
     // ---------------------------------------------------------------- Java fallback (same algorithm)
+
+    static int mergeItemsJava(int n, double[] pos, int[] key, int[] group, int[] countIn, int[] max,
+                              double radius, int[] outFrom, int[] outTo, int[] outAmount) {
+        int maxOut = outFrom.length;
+        if (n < 2 || radius <= 0 || maxOut <= 0) {
+            return 0;
+        }
+        int[] count = Arrays.copyOf(countIn, n);
+        double cell = Math.max(radius, 0.5);
+        HashMap<Long, ArrayList<Integer>> grid = new HashMap<>();
+        for (int i = 0; i < n; i++) {
+            if (count[i] > 0) {
+                grid.computeIfAbsent(cellKey(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], cell, 0, 0, 0),
+                        k -> new ArrayList<>()).add(i);
+            }
+        }
+        ArrayList<Integer> candidates = new ArrayList<>();
+        int written = 0;
+        for (int i = 0; i < n && written < maxOut; i++) {
+            if (count[i] <= 0) {
+                continue;
+            }
+            int free = max[i] - count[i];
+            if (free <= 0) {
+                continue;
+            }
+            candidates.clear();
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        ArrayList<Integer> list = grid.get(cellKey(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], cell, dx, dy, dz));
+                        if (list == null) {
+                            continue;
+                        }
+                        for (int j : list) {
+                            if (j == i || count[j] <= 0 || key[j] != key[i] || group[j] != group[i] || max[j] != max[i]) {
+                                continue;
+                            }
+                            if (Math.abs(pos[j * 3] - pos[i * 3]) > radius || Math.abs(pos[j * 3 + 1] - pos[i * 3 + 1]) > radius
+                                    || Math.abs(pos[j * 3 + 2] - pos[i * 3 + 2]) > radius) {
+                                continue;
+                            }
+                            candidates.add(j);
+                        }
+                    }
+                }
+            }
+            candidates.sort(null);
+            for (int j : candidates) {
+                if (free <= 0 || written >= maxOut) {
+                    break;
+                }
+                int moved = Math.min(free, count[j]);
+                if (moved <= 0) {
+                    continue;
+                }
+                outFrom[written] = j;
+                outTo[written] = i;
+                outAmount[written] = moved;
+                written++;
+                count[i] += moved;
+                count[j] -= moved;
+                free -= moved;
+            }
+        }
+        return written;
+    }
+
+    private static long cellKey(double x, double y, double z, double cell, int dx, int dy, int dz) {
+        long cx = (long) Math.floor(x / cell) + dx;
+        long cy = (long) Math.floor(y / cell) + dy;
+        long cz = (long) Math.floor(z / cell) + dz;
+        return ((cx & 0x1FFFFFL) << 42) | ((cy & 0x1FFFFFL) << 21) | (cz & 0x1FFFFFL);
+    }
 
     private static long mix(long z) {
         z += 0x9E3779B97F4A7C15L;
@@ -220,7 +379,7 @@ public final class RuppimNative {
         float bestH = heuristic(sx, sy, sz, gx, gy, gz);
         int goal = -1;
         int expanded = 0;
-        while (!open.isEmpty() && expanded < 4000) {
+        while (!open.isEmpty() && expanded < maxNodes) {
             int cur = (int) open.poll()[1];
             if (closed[cur]) {
                 continue;

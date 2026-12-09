@@ -21,11 +21,17 @@ import cn.nukkit.nbt.tag.ListTag;
 import cn.nukkit.network.protocol.AddItemEntityPacket;
 import cn.nukkit.network.protocol.DataPacket;
 import cn.nukkit.network.protocol.EntityEventPacket;
+import cn.nukkit.nativecore.RuppimNative;
 import cn.nukkit.ruppim.Optimization;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * @author MagicDroidX
@@ -285,6 +291,88 @@ public class EntityItem extends Entity {
         packet.data = this.item.getCount();
         packet.event = EntityEventPacket.MERGE_ITEMS;
         Server.broadcastPacket(this.getViewers().values(), packet);
+    }
+
+    /**
+     * Merges the resting items of a world in one pass. The plan (who gives how much to whom) is made by the
+     * C++ core (RuppimNative.mergeItems); every move is checked again here before it is applied.
+     *
+     * @param maxItems at most this many items of the world are looked at
+     * @return the number of stacks that disappeared
+     */
+    public static int mergeAll(Level level, int maxItems) {
+        double radius = Optimization.itemMergeRadius();
+        if (radius <= 0) {
+            return 0;
+        }
+        List<EntityItem> items = new ArrayList<>();
+        for (Entity entity : level.getEntities()) {
+            if (entity instanceof EntityItem e && e.canMerge() && e.isOnGround() && e.item.getCount() > 0) {
+                items.add(e);
+                if (items.size() >= maxItems) {
+                    break;
+                }
+            }
+        }
+        int n = items.size();
+        if (n < 2) {
+            return 0;
+        }
+        double[] pos = new double[n * 3];
+        int[] key = new int[n];
+        int[] group = new int[n];
+        int[] count = new int[n];
+        int[] max = new int[n];
+        for (int i = 0; i < n; i++) {
+            EntityItem e = items.get(i);
+            Item item = e.item;
+            pos[i * 3] = e.x;
+            pos[i * 3 + 1] = e.y;
+            pos[i * 3 + 2] = e.z;
+            key[i] = 31 * (31 * item.getId() + item.getDamage()) + Arrays.hashCode(item.getCompoundTag());
+            group[i] = Objects.hash(e.owner, e.thrower);
+            count[i] = item.getCount();
+            max[i] = item.getMaxStackSize();
+        }
+        int cap = Math.min(n * 4, 40000);
+        int[] from = new int[cap];
+        int[] to = new int[cap];
+        int[] amount = new int[cap];
+        int moves = RuppimNative.mergeItems(n, pos, key, group, count, max, radius, from, to, amount);
+
+        Set<EntityItem> changed = new LinkedHashSet<>();
+        int removed = 0;
+        for (int m = 0; m < moves; m++) {
+            EntityItem target = items.get(to[m]);
+            EntityItem source = items.get(from[m]);
+            // the plan was made from a snapshot: everything is checked once more
+            if (target == source || !target.canMerge() || !source.canMerge() || !target.sameOrigin(source)
+                    || !source.item.equals(target.item, true, true)) {
+                continue;
+            }
+            int moved = Math.min(Math.min(amount[m], target.item.getMaxStackSize() - target.item.getCount()),
+                    source.item.getCount());
+            if (moved <= 0) {
+                continue;
+            }
+            target.item.setCount(target.item.getCount() + moved);
+            if (moved == source.item.getCount()) {
+                source.item.setCount(0);
+                source.close();
+                changed.remove(source);
+                removed++;
+            } else {
+                source.item.setCount(source.item.getCount() - moved);
+                changed.add(source);
+            }
+            changed.add(target);
+        }
+        for (EntityItem e : changed) {
+            if (!e.closed) {
+                e.sendCount();
+            }
+        }
+        return removed;
     }
 
     /** Pulls the same items lying next to this one into this stack (as far as the stack size allows). */

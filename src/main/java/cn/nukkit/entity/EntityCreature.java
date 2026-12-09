@@ -18,6 +18,15 @@ public abstract class EntityCreature extends EntityLiving {
 
     private cn.nukkit.entity.ai.SimpleMobAI simpleAI;
 
+    /** Far mobs are not sent to the player (c++.yml: view-distance.mobs), the view updater shows them when he comes close */
+    @Override
+    public void spawnTo(Player player) {
+        if (cn.nukkit.ruppim.MobViews.hidden(this, player)) {
+            return;
+        }
+        super.spawnTo(player);
+    }
+
     @Override
     public boolean onUpdate(int currentTick) {
         int tickDiff = currentTick - this.lastUpdate;

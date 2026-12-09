@@ -477,6 +477,8 @@ public class Server {
         }
 
         cn.nukkit.ruppim.ItemCleaner.start(this);
+        cn.nukkit.ruppim.NativeItemMerger.start(this);
+        cn.nukkit.nativecore.RuppimNative.logStatus();
         // the custom anvil menu replaces the vanilla anvil: on tapping the block and for plugins/commands that open one
         cn.nukkit.ruppim.CustomAnvilMenu.register();
 
