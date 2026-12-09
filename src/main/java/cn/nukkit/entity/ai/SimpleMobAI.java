@@ -118,6 +118,10 @@ public class SimpleMobAI {
         peaceful(Move.HOP, 0.14, EntityRabbit.class, EntityFrog.class);
     }
 
+    // Land mobs that really swim: they move freely in all directions under water
+    private static final java.util.Set<Class<?>> DIVERS = java.util.Set.of(EntityDrowned.class,
+            EntityAxolotl.class, EntityTurtle.class, EntityFrog.class);
+
     private final EntityCreature mob;
     private final Profile profile;
 
@@ -147,6 +151,10 @@ public class SimpleMobAI {
     private double prevZ;
     private int strafe = 1;
     private int nextStrafe;
+
+    // idle looking at the nearest player
+    private Player lookAt;
+    private int lookUntil;
 
     // pathfinding
     private record PathResult(int[] cells, int ox, int oy, int oz) {
@@ -204,6 +212,7 @@ public class SimpleMobAI {
             target = null;
         }
 
+        boolean inWaterNow = mob.isInsideOfWater();
         boolean swimming = profile.move() == Move.SWIM;
         boolean flying = profile.move() == Move.FLY;
         double speed = profile.speed();
@@ -223,7 +232,7 @@ public class SimpleMobAI {
             return; // creeper exploded
         }
 
-        if (profile.move() == Move.GROUND && mob.onGround && (dirX != 0 || dirZ != 0) && !isSafeAhead(target != null)) {
+        if (profile.move() == Move.GROUND && mob.onGround && !inWaterNow && (dirX != 0 || dirZ != 0) && !isSafeAhead(target != null)) {
             dirX = dirZ = 0;
             nextWander = 0;
         }
@@ -246,7 +255,7 @@ public class SimpleMobAI {
                 mob.motionY = dirY * speed;
             }
             mob.resetFallDistance();
-        } else if (swimming && inWater) {
+        } else if (inWater && (swimming || DIVERS.contains(mob.getClass()))) {
             if (!knocked) {
                 mob.motionY = dirY * speed;
             }
@@ -258,7 +267,17 @@ public class SimpleMobAI {
                 mob.motionZ = 0;
             }
             if (inWater) {
-                mob.motionY = 0.08;
+                // Vanilla-like water: slow, no walking on the surface. The mob sinks, kicks up when its head is
+                // under water and treads water with the head above the surface.
+                if (!knocked) {
+                    mob.motionX *= 0.5;
+                    mob.motionZ *= 0.5;
+                }
+                mob.motionY = mob.motionY * 0.8 + (mob.isSubmerged() ? 0.02 : -0.02);
+                if (jump) {
+                    mob.motionY = Math.max(mob.motionY, 0.2); // swims up onto the shore
+                }
+                mob.resetFallDistance();
             } else if (mob.onGround && (jump || profile.move() == Move.HOP && now % 20 == 0 && (dirX != 0 || dirZ != 0))) {
                 mob.motionY = 0.42;
             } else {
@@ -327,12 +346,18 @@ public class SimpleMobAI {
         active = false;
         Entity closest = null;
         double best = square(profile.range());
+        double nearest = Double.MAX_VALUE;
+        Player nearestPlayer = null;
         for (Player player : mob.level.getPlayers().values()) {
             double distance = mob.distanceSquared(player);
             if (distance <= ACTIVE_RANGE_SQ) {
                 active = true;
             }
-            if (profile.temper() == Temper.HOSTILE && distance <= best && isValidTarget(player) && canSee(player)) {
+            if (distance < nearest && distance <= 64) {
+                nearest = distance;
+                nearestPlayer = player;
+            }
+            if (hostileNow() && distance <= best && isValidTarget(player) && canSee(player)) {
                 best = distance;
                 closest = player;
             }
@@ -347,18 +372,26 @@ public class SimpleMobAI {
                 }
             }
         }
+        // from time to time the mob looks at the nearest player, like vanilla mobs do
+        if (now >= lookUntil) {
+            lookAt = null;
+            if (nearestPlayer != null && ThreadLocalRandom.current().nextInt(4) == 0) {
+                lookAt = nearestPlayer;
+                lookUntil = now + ThreadLocalRandom.current().nextInt(40, 80);
+            }
+        }
         if (aggressor != null && now < aggressorUntil && isValidTarget(aggressor)) {
             closest = aggressor;
         } else {
             aggressor = null;
         }
         // keeps hunting the last seen target for a while, also when it hid behind something
-        if (closest == null && target != null && profile.temper() == Temper.HOSTILE && isValidTarget(target)
+        if (closest == null && target != null && hostileNow() && isValidTarget(target)
                 && now - lastSeen < 100 && mob.distanceSquared(target) <= square(profile.range() + 4)) {
             closest = target;
         }
         // a new target is noticed with a short delay instead of an instant attack
-        if (closest != null && target == null && closest != aggressor && profile.temper() == Temper.HOSTILE) {
+        if (closest != null && target == null && closest != aggressor && hostileNow()) {
             reactUntil = now + ThreadLocalRandom.current().nextInt(8, 17);
         }
         target = closest;
@@ -366,6 +399,14 @@ public class SimpleMobAI {
         if (targetVisible) {
             lastSeen = now;
         }
+    }
+
+    /** Hostile by temper; spiders only attack unprovoked in the dark */
+    private boolean hostileNow() {
+        if (profile.temper() != Temper.HOSTILE) {
+            return false;
+        }
+        return mob.getClass() != EntitySpider.class || mob.level.getFullLight(mob) < 12;
     }
 
     private boolean isValidTarget(Entity entity) {
@@ -385,6 +426,7 @@ public class SimpleMobAI {
         double dy = target.y + target.getHeight() / 2 - (mob.y + mob.getHeight() / 2);
         double flat = Math.max(Math.sqrt(dx * dx + dz * dz), 0.001);
         face(dx, dz);
+        look(dx, dy, dz);
 
         boolean knockedNow = now < knockedUntil;
         double moved = Math.hypot(mob.x - prevX, mob.z - prevZ);
@@ -448,7 +490,7 @@ public class SimpleMobAI {
         dirY = Math.max(-1, Math.min(1, heightGoal / 3));
 
         if (profile.attack() == Attack.EXPLODE) {
-            if (flat <= 3 && Math.abs(dy) < 3 && canSee(target)) {
+            if ((flat <= 3 && Math.abs(dy) < 3 || fuse > 0 && flat <= 7) && canSee(target)) {
                 dirX = dirZ = 0;
                 if (fuse == 0) {
                     mob.setDataFlag(Entity.DATA_FLAGS, Entity.DATA_FLAG_IGNITED, true);
@@ -696,7 +738,13 @@ public class SimpleMobAI {
             ThreadLocalRandom random = ThreadLocalRandom.current();
             boolean fleeing = now < fleeUntil;
             nextWander = now + (fleeing ? 20 : random.nextInt(40, 120));
-            if (fleeing || random.nextInt(3) == 0) {
+            double[] shore = mob.isInsideOfWater() && profile.move() == Move.GROUND && !DIVERS.contains(mob.getClass())
+                    ? findShore() : null;
+            if (shore != null) {
+                nextWander = now + 20;
+                dirX = shore[0];
+                dirZ = shore[1];
+            } else if (fleeing || random.nextInt(3) == 0) {
                 double angle = random.nextDouble() * Math.PI * 2;
                 dirX = Math.cos(angle);
                 dirZ = Math.sin(angle);
@@ -716,7 +764,45 @@ public class SimpleMobAI {
         }
         if (dirX != 0 || dirZ != 0) {
             face(dirX, dirZ);
+            mob.pitch += Math.max(-10, Math.min(10, -mob.pitch));
+        } else if (lookAt != null && now < lookUntil && !lookAt.closed && lookAt.isOnline() && lookAt.level == mob.level) {
+            look(lookAt.x - mob.x, lookAt.y + lookAt.getEyeHeight() - (mob.y + mob.getEyeHeight()), lookAt.z - mob.z);
+        } else {
+            mob.pitch += Math.max(-10, Math.min(10, -mob.pitch));
+            mob.headYaw = turn(mob.headYaw, mob.yaw, 30);
         }
+    }
+
+    /** A land mob in water swims to the nearest bank. @return the unit direction or null when none is near */
+    private double[] findShore() {
+        double[] best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (int i = 0; i < 8; i++) {
+            double angle = i * Math.PI / 4;
+            double cos = Math.cos(angle);
+            double sin = Math.sin(angle);
+            for (int distance = 1; distance <= 10; distance++) {
+                int x = NukkitMath.floorDouble(mob.x + cos * distance);
+                int z = NukkitMath.floorDouble(mob.z + sin * distance);
+                if (!mob.level.isChunkLoaded(x >> 4, z >> 4)) {
+                    break;
+                }
+                boolean bank = false;
+                for (int y = mob.getFloorY(); y <= mob.getFloorY() + 1 && !bank; y++) {
+                    Block feet = mob.level.getBlock(x, y, z);
+                    Block below = mob.level.getBlock(x, y - 1, z);
+                    bank = !feet.isWater() && feet.canPassThrough() && below.isSolid() && !below.isWater();
+                }
+                if (bank) {
+                    if (distance < bestDistance) {
+                        bestDistance = distance;
+                        best = new double[]{cos, sin};
+                    }
+                    break;
+                }
+            }
+        }
+        return best;
     }
 
     private void shoot(double dx, double dy, double dz) {
@@ -803,8 +889,22 @@ public class SimpleMobAI {
     }
 
     private void face(double dx, double dz) {
-        mob.yaw = Math.toDegrees(Math.atan2(-dx, dz));
-        mob.headYaw = mob.yaw;
+        double wanted = Math.toDegrees(Math.atan2(-dx, dz));
+        mob.yaw = turn(mob.yaw, wanted, 35); // the body turns gradually, the head a bit faster
+        mob.headYaw = turn(mob.headYaw, wanted, 70);
+    }
+
+    private void look(double dx, double dy, double dz) {
+        double flat = Math.max(Math.sqrt(dx * dx + dz * dz), 0.001);
+        mob.headYaw = turn(mob.headYaw, Math.toDegrees(Math.atan2(-dx, dz)), 40);
+        double pitch = Math.max(-40, Math.min(40, -Math.toDegrees(Math.atan2(dy, flat))));
+        mob.pitch += Math.max(-15, Math.min(15, pitch - mob.pitch));
+    }
+
+    private static double turn(double from, double to, double step) {
+        double delta = ((to - from) % 360 + 540) % 360 - 180;
+        double result = (from + Math.max(-step, Math.min(step, delta))) % 360;
+        return result < 0 ? result + 360 : result;
     }
 
     private static double square(double value) {
@@ -823,7 +923,11 @@ public class SimpleMobAI {
             if (block instanceof BlockLava || block.getId() == Block.FIRE || block.getId() == Block.CACTUS) {
                 return false;
             }
-            if (block.isWater() || !block.canPassThrough()) {
+            if (block.isWater()) {
+                // land mobs do not stroll into water by themselves, only when chasing
+                return chasing || DIVERS.contains(mob.getClass());
+            }
+            if (!block.canPassThrough()) {
                 return true;
             }
         }
