@@ -40,8 +40,8 @@ public class GeneralSettings extends OkaeriConfig {
     private boolean forceLanguage = false;
 
     @CustomKey("force-resources")
-    @Comment("Force the player to accept server resources")
-    private boolean forceResources = false;
+    @Comment("Force the player to accept server resources (Ruppim: always enforced by the core, default true)")
+    private boolean forceResources = true;
 
     @CustomKey("force-resources-allow-client-packs")
     @Comment("Force the player to use own resource packs")

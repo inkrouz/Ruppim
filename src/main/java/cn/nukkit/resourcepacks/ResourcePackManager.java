@@ -19,7 +19,7 @@ import static cn.nukkit.network.protocol.ProtocolInfo.SUPPORTED_PROTOCOLS;
 public class ResourcePackManager {
 
     private final Map<UUID, ResourcePack> resourcePacksById = new HashMap<>();
-    private final Set<ResourcePack> resourcePacks = new HashSet<>();
+    private final Set<ResourcePack> resourcePacks = new LinkedHashSet<>(); // Ruppim: stable pack order (was HashSet = random priority)
     private final Set<ResourcePackLoader> loaders;
 
     public ResourcePackManager(ResourcePackLoader... loaders) {
