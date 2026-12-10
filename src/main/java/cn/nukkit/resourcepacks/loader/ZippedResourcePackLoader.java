@@ -38,7 +38,10 @@ public class ZippedResourcePackLoader implements ResourcePackLoader {
     public List<ResourcePack> loadPacks() {
         var baseLang = Server.getInstance().getLanguage();
         List<ResourcePack> loadedResourcePacks = new ArrayList<>();
-        for (File pack : path.listFiles()) {
+        File[] packFiles = path.listFiles();
+        if (packFiles == null) packFiles = new File[0];
+        java.util.Arrays.sort(packFiles, java.util.Comparator.comparing(File::getName)); // Ruppim: stable load order
+        for (File pack : packFiles) {
             try {
                 ResourcePack resourcePack = null;
                 String fileExt = Files.getFileExtension(pack.getName());

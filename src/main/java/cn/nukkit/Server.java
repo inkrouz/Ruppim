@@ -237,6 +237,7 @@ public class Server {
 
         log.info("Loading server settings...");
         this.settings = ConfigManager.create(ServerSettings.class, new ServerSettingsConfigInitializer(Path.of(this.dataPath + "/settings.yml")));
+        this.rememberSettingsStamp();
 
         LegacyPropertiesConverter legacyPropertiesConverter = new LegacyPropertiesConverter(settings);
         legacyPropertiesConverter.convert();
@@ -637,6 +638,28 @@ public class Server {
         return scoreboardManager;
     }
 
+    // Ruppim: settings.yml edited by hand while the server runs used to be overwritten with in-memory values
+    // (settings.save() on stop/reload), so e.g. force-resources: true flipped back to false.
+    private volatile long settingsStamp = -1L;
+
+    private java.io.File settingsFile() {
+        return new java.io.File(this.dataPath + "/settings.yml");
+    }
+
+    private void rememberSettingsStamp() {
+        this.settingsStamp = this.settingsFile().lastModified();
+    }
+
+    private void saveSettingsIfUntouched() {
+        long now = this.settingsFile().lastModified();
+        if (this.settingsStamp != -1L && now != this.settingsStamp) {
+            log.info("settings.yml was edited while the server was running: keeping the file as is (not overwriting it)");
+            return;
+        }
+        this.settings.save();
+        this.rememberSettingsStamp();
+    }
+
     public void reload() {
         log.info("Reloading...");
 
@@ -650,8 +673,9 @@ public class Server {
         this.commandMap.clearCommands();
 
         log.info("Reloading server settings...");
-        this.settings.save();
+        this.saveSettingsIfUntouched();
         this.settings.load();
+        this.rememberSettingsStamp();
 
         if (this.settings.world().enableHardcore() && this.getDifficulty() != Difficulty.HARD) {
             this.setDifficulty(Difficulty.HARD);
@@ -699,7 +723,7 @@ public class Server {
             serverStopEvent.call();
 
             this.getLogger().debug("Saving server settings...");
-            this.settings.save();
+            this.saveSettingsIfUntouched();
 
             if (this.rcon != null) {
                 this.getLogger().debug("Closing RCON...");
