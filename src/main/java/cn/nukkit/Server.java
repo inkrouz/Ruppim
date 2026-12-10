@@ -242,6 +242,14 @@ public class Server {
         LegacyPropertiesConverter legacyPropertiesConverter = new LegacyPropertiesConverter(settings);
         legacyPropertiesConverter.convert();
 
+        // Ruppim: server resource packs are always mandatory, so the option can never stay false
+        if (!this.settings.general().forceResources()) {
+            this.settings.general().forceResources(true);
+            this.settings.save();
+            this.rememberSettingsStamp();
+            log.info("settings.yml: force-resources was false, set to true (server packs are always required)");
+        }
+
         if (!settings.network().encryption()) {
             log.warn("Encryption is not enabled. For better security, it's recommended to enable it if you don't use a proxy software.");
         }
