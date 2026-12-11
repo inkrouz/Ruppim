@@ -4,6 +4,7 @@ import cn.nukkit.Player;
 import cn.nukkit.Server;
 import cn.nukkit.block.Block;
 import cn.nukkit.block.BlockLava;
+import cn.nukkit.block.BlockWater;
 import cn.nukkit.entity.Entity;
 import cn.nukkit.entity.EntityCreature;
 import cn.nukkit.entity.mob.*;
@@ -13,6 +14,8 @@ import cn.nukkit.event.entity.EntityDamageByEntityEvent;
 import cn.nukkit.event.entity.EntityDamageEvent;
 import cn.nukkit.event.entity.EntityExplosionPrimeEvent;
 import cn.nukkit.event.entity.ProjectileLaunchEvent;
+import cn.nukkit.item.ItemID;
+import cn.nukkit.level.Level;
 import cn.nukkit.level.Explosion;
 import cn.nukkit.level.GameRule;
 import cn.nukkit.math.NukkitMath;
@@ -26,6 +29,7 @@ import cn.nukkit.nativecore.RuppimNative;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -36,6 +40,12 @@ import java.util.concurrent.ThreadLocalRandom;
  * Hostile mobs react to a new target after a short delay, wind up their blows, remember where they saw the
  * target and walk around obstacles with an A* path computed off the main thread (C++ when available).
  * The Warden hears vibrations instead of seeing: it listens, gets agitated, roars and only then attacks.
+ * Vanilla behaviour on top of that:
+ * - water: flowing water carries mobs (they no longer "walk on water"), falling water pulls them down,
+ *   standing water makes them float and wade slowly
+ * - undead burn in daylight, zombies hunt villagers and iron golems
+ * - creepers avoid cats, skeletons avoid wolves, villagers run from zombies and illagers
+ * - cows, sheep, pigs, chickens and rabbits follow a player holding their food; animals look at near players
  * Disable with -Druppim.mobai=false
  */
 public class SimpleMobAI {
@@ -118,6 +128,48 @@ public class SimpleMobAI {
         peaceful(Move.HOP, 0.14, EntityRabbit.class, EntityFrog.class);
     }
 
+    private static final double WATER_WALK = 0.3;
+
+    private static final Set<Class<?>> BURNS_IN_SUN = Set.of(EntityZombie.class, EntityZombieVillager.class,
+            EntityZombieVillagerV2.class, EntitySkeleton.class, EntityPhantom.class);
+    private static final Set<Class<?>> HUNTS_VILLAGERS = Set.of(EntityZombie.class, EntityZombieVillager.class,
+            EntityZombieVillagerV2.class, EntityHusk.class, EntityDrowned.class);
+
+    private record Avoid(double distance, Class<?>[] types) {
+    }
+
+    private static final Map<Class<?>, Avoid> AVOID = new HashMap<>();
+    private static final Map<Class<?>, int[]> TEMPT = new HashMap<>();
+
+    private static void avoid(double distance, Class<?> mob, Class<?>... from) {
+        AVOID.put(mob, new Avoid(distance, from));
+    }
+
+    private static void tempt(int[] items, Class<?>... types) {
+        for (Class<?> type : types) {
+            TEMPT.put(type, items);
+        }
+    }
+
+    static {
+        avoid(6, EntityCreeper.class, EntityCat.class, EntityOcelot.class);
+        avoid(6, EntitySkeleton.class, EntityWolf.class);
+        avoid(6, EntityStray.class, EntityWolf.class);
+        avoid(8, EntityVillager.class, EntityZombie.class, EntityZombieVillager.class, EntityHusk.class,
+                EntityDrowned.class, EntityPillager.class, EntityVindicator.class, EntityEvoker.class, EntityVex.class,
+                EntityRavager.class);
+        avoid(8, EntityVillagerV2.class, EntityZombie.class, EntityZombieVillager.class, EntityHusk.class,
+                EntityDrowned.class, EntityPillager.class, EntityVindicator.class, EntityEvoker.class, EntityVex.class,
+                EntityRavager.class);
+        avoid(7, EntityRabbit.class, EntityWolf.class);
+
+        tempt(new int[]{ItemID.WHEAT}, EntityCow.class, EntitySheep.class, EntityMooshroom.class, EntityGoat.class);
+        tempt(new int[]{ItemID.CARROT, ItemID.POTATO, ItemID.BEETROOT}, EntityPig.class);
+        tempt(new int[]{ItemID.WHEAT_SEEDS, ItemID.BEETROOT_SEEDS, ItemID.MELON_SEEDS, ItemID.PUMPKIN_SEEDS},
+                EntityChicken.class);
+        tempt(new int[]{ItemID.CARROT}, EntityRabbit.class);
+    }
+
     private final EntityCreature mob;
     private final Profile profile;
 
@@ -136,6 +188,18 @@ public class SimpleMobAI {
     private double dirY;
     private double dirZ;
     private boolean jump;
+
+    // water current that carries the mob (blocks per tick)
+    private double currentX;
+    private double currentZ;
+    private double flowY;
+
+    // vanilla goals
+    private Entity avoidFrom;
+    private int avoidUntil;
+    private Player tempter;
+    private Player lookAt;
+    private int nextBurn;
 
     // reaction, memory, obstacles
     private int reactUntil;
@@ -200,6 +264,10 @@ public class SimpleMobAI {
         if (mob instanceof EntityWarden) {
             senseWarden(now);
         }
+        burnInSun(now);
+        if (profile.temper() == Temper.PASSIVE && mob.isOnFire() && now >= fleeUntil - 20) {
+            fleeUntil = now + 40; // a burning animal runs around in panic
+        }
         if (target != null && (!isValidTarget(target) || mob.distanceSquared(target) > square(profile.range() + 4))) {
             target = null;
         }
@@ -208,13 +276,19 @@ public class SimpleMobAI {
         boolean flying = profile.move() == Move.FLY;
         double speed = profile.speed();
 
-        if (target != null) {
+        boolean avoiding = avoidFrom != null && now < avoidUntil && !avoidFrom.closed && avoidFrom.isAlive()
+                && profile.move() == Move.GROUND;
+        if (avoiding) {
+            speed = avoidStep();
+        } else if (target != null) {
             speed = chase(now);
         } else {
             fuse = 0;
             windupAt = 0;
             path = null;
-            wander(now);
+            if (!tempt(now)) {
+                wander(now);
+            }
             if (now < fleeUntil) {
                 speed *= 2;
             }
@@ -236,9 +310,17 @@ public class SimpleMobAI {
             return;
         }
 
+        // Flowing water carries the mob, wading is slow. The mob's own steps used to overwrite the push of the
+        // water every tick, so mobs stood on the water instead of being washed away.
+        boolean drifts = profile.move() == Move.GROUND || profile.move() == Move.HOP || swimming;
+        if (drifts) {
+            updateCurrent(inWater);
+        }
+        double own = inWater && !swimming ? WATER_WALK : 1.0;
+
         if (!knocked) {
-            mob.motionX = dirX * speed;
-            mob.motionZ = dirZ * speed;
+            mob.motionX = dirX * speed * own + currentX;
+            mob.motionZ = dirZ * speed * own + currentZ;
         }
 
         if (flying) {
@@ -258,7 +340,7 @@ public class SimpleMobAI {
                 mob.motionZ = 0;
             }
             if (inWater) {
-                mob.motionY = 0.08;
+                wade();
             } else if (mob.onGround && (jump || profile.move() == Move.HOP && now % 20 == 0 && (dirX != 0 || dirZ != 0))) {
                 mob.motionY = 0.42;
             } else {
@@ -337,6 +419,15 @@ public class SimpleMobAI {
                 closest = player;
             }
         }
+        if (active && HUNTS_VILLAGERS.contains(mob.getClass())) {
+            for (Entity entity : mob.level.getNearbyEntities(mob.getBoundingBox().grow(profile.range(), 4, profile.range()), mob)) {
+                if ((entity instanceof EntityVillager || entity instanceof EntityIronGolem)
+                        && mob.distanceSquared(entity) <= best && isValidTarget(entity) && canSee(entity)) {
+                    best = mob.distanceSquared(entity);
+                    closest = entity;
+                }
+            }
+        }
         if (active && profile.temper() == Temper.GUARD) {
             for (Entity entity : mob.level.getNearbyEntities(mob.getBoundingBox().grow(profile.range(), 4, profile.range()), mob)) {
                 Profile other = PROFILES.get(entity.getClass());
@@ -366,6 +457,190 @@ public class SimpleMobAI {
         if (targetVisible) {
             lastSeen = now;
         }
+        if (active) {
+            senseSurroundings(now);
+        }
+    }
+
+    /** Who to run from, who has food in the hand, who to look at. */
+    private void senseSurroundings(int now) {
+        Avoid avoid = AVOID.get(mob.getClass());
+        if (avoid != null) {
+            Entity nearest = null;
+            double best = square(avoid.distance());
+            for (Entity entity : mob.level.getNearbyEntities(
+                    mob.getBoundingBox().grow(avoid.distance(), 3, avoid.distance()), mob)) {
+                if (entity.closed || !entity.isAlive()) {
+                    continue;
+                }
+                boolean match = false;
+                for (Class<?> type : avoid.types()) {
+                    if (type.isInstance(entity)) {
+                        match = true;
+                        break;
+                    }
+                }
+                double distance = mob.distanceSquared(entity);
+                if (match && distance < best) {
+                    best = distance;
+                    nearest = entity;
+                }
+            }
+            if (nearest != null) {
+                avoidFrom = nearest;
+                avoidUntil = now + 30;
+            } else if (now >= avoidUntil) {
+                avoidFrom = null;
+            }
+        }
+
+        tempter = null;
+        lookAt = null;
+        int[] foods = TEMPT.get(mob.getClass());
+        double bestFood = square(10);
+        double bestLook = square(6);
+        for (Player player : mob.level.getPlayers().values()) {
+            if (!player.spawned || player.closed || !player.isOnline() || player.isSpectator()) {
+                continue;
+            }
+            double distance = mob.distanceSquared(player);
+            if (foods != null && distance <= bestFood) {
+                int held = player.getInventory().getItemInHand().getId();
+                for (int food : foods) {
+                    if (food == held) {
+                        bestFood = distance;
+                        tempter = player;
+                        break;
+                    }
+                }
+            }
+            if (profile.temper() != Temper.HOSTILE && distance <= bestLook) {
+                bestLook = distance;
+                lookAt = player;
+            }
+        }
+    }
+
+    /** Undead burn in the sun (not in water, rain, shade or other dimensions). */
+    private void burnInSun(int now) {
+        if (now < nextBurn || !BURNS_IN_SUN.contains(mob.getClass())) {
+            return;
+        }
+        nextBurn = now + 20;
+        if (mob.isOnFire() || mob.level.getDimension() != Level.DIMENSION_OVERWORLD || mob.level.isRaining()
+                || mob.isInsideOfWater()) {
+            return;
+        }
+        int time = mob.level.getTime() % Level.TIME_FULL;
+        boolean night = time >= Level.TIME_NIGHT && time < Level.TIME_SUNRISE;
+        if (!night && mob.level.canBlockSeeSky(mob)) {
+            mob.setOnFire(8);
+        }
+    }
+
+    /** Runs away from the entity it is afraid of. @return speed */
+    private double avoidStep() {
+        double dx = mob.x - avoidFrom.x;
+        double dz = mob.z - avoidFrom.z;
+        double flat = Math.max(Math.hypot(dx, dz), 0.001);
+        dirX = dx / flat;
+        dirZ = dz / flat;
+        dirY = 0;
+        face(dirX, dirZ);
+        if (fuse > 0) {
+            fuse = 0;
+            mob.setDataFlag(Entity.DATA_FLAGS, Entity.DATA_FLAG_IGNITED, false);
+        }
+        windupAt = 0;
+        path = null;
+        return profile.speed() * 1.35;
+    }
+
+    /** Follows a player who holds the food of this animal. @return true while it does */
+    private boolean tempt(int now) {
+        if (tempter == null || now < fleeUntil || tempter.closed || !tempter.isOnline()
+                || tempter.level != mob.level) {
+            return false;
+        }
+        double dx = tempter.x - mob.x;
+        double dz = tempter.z - mob.z;
+        double flat = Math.hypot(dx, dz);
+        face(dx, dz);
+        if (flat > 2.5) {
+            dirX = dx / flat;
+            dirZ = dz / flat;
+        } else {
+            dirX = dirZ = 0;
+        }
+        nextWander = now + 5; // goes back to wandering right after the food is gone
+        return true;
+    }
+
+    // ---------------------------------------------------------------- water
+
+    private boolean waterAt(double x, double y, double z) {
+        Block block = mob.level.getBlock(NukkitMath.floorDouble(x), NukkitMath.floorDouble(y), NukkitMath.floorDouble(z));
+        return block.isWater() || block.getLevelBlockAtLayer(1).isWater();
+    }
+
+    /** Push of the water around the mob: 0.014 blocks/tick^2 along the flow, 0.8 drag, like in vanilla. */
+    private void updateCurrent(boolean inWater) {
+        double fx = 0;
+        double fy = 0;
+        double fz = 0;
+        if (inWater) {
+            for (Block block : mob.getCollisionBlocks()) {
+                BlockWater water = null;
+                if (block instanceof BlockWater direct) {
+                    water = direct;
+                } else if (block.getLevelBlockAtLayer(1) instanceof BlockWater waterlogged) {
+                    water = waterlogged;
+                }
+                if (water == null) {
+                    continue;
+                }
+                Vector3 flow = water.getFlowVector();
+                fx += flow.x;
+                fy += flow.y;
+                fz += flow.z;
+            }
+            double length = Math.sqrt(fx * fx + fy * fy + fz * fz);
+            if (length > 0.0001) {
+                fx /= length;
+                fy /= length;
+                fz /= length;
+            } else {
+                fx = fy = fz = 0;
+            }
+        }
+        double drag = inWater ? 0.8 : 0.5;
+        currentX = currentX * drag + fx * 0.014;
+        currentZ = currentZ * drag + fz * 0.014;
+        if (Math.abs(currentX) < 1e-4) {
+            currentX = 0;
+        }
+        if (Math.abs(currentZ) < 1e-4) {
+            currentZ = 0;
+        }
+        flowY = fy;
+    }
+
+    /**
+     * Vertical movement of a land mob in water: it sinks slowly and swims up while its body is under water,
+     * so it bobs at the surface. In falling water (flow pointing down) it is pulled down instead.
+     */
+    private void wade() {
+        boolean waterfall = flowY < -0.5;
+        double motionY = mob.motionY * 0.8 - 0.02 + flowY * 0.02;
+        boolean body = waterAt(mob.x, mob.y + mob.getHeight() * 0.4, mob.z);
+        if (!waterfall && body && ThreadLocalRandom.current().nextFloat() < 0.8f) {
+            motionY += 0.04;
+        }
+        if (jump && !waterfall) {
+            motionY += 0.04; // pushes towards the shore
+        }
+        mob.motionY = Math.max(-0.5, Math.min(0.3, motionY));
+        mob.resetFallDistance();
     }
 
     private boolean isValidTarget(Entity entity) {
@@ -716,6 +991,12 @@ public class SimpleMobAI {
         }
         if (dirX != 0 || dirZ != 0) {
             face(dirX, dirZ);
+        } else if (lookAt != null && !lookAt.closed && lookAt.level == mob.level) {
+            double dx = lookAt.x - mob.x;
+            double dz = lookAt.z - mob.z;
+            double dy = lookAt.y + lookAt.getEyeHeight() - (mob.y + mob.getEyeHeight());
+            mob.headYaw = Math.toDegrees(Math.atan2(-dx, dz));
+            mob.pitch = -Math.toDegrees(Math.atan2(dy, Math.max(Math.hypot(dx, dz), 0.001)));
         }
     }
 
