@@ -73,6 +73,21 @@ public final class RuppimNative {
     private static native int findPath0(byte[] solid, int w, int h, int d, int sx, int sy, int sz,
                                         int gx, int gy, int gz, int height, int[] out);
 
+    // tick queue (ordered scheduler of block updates), see TickQueue
+    static native long queueCreate0();
+
+    static native void queueDestroy0(long handle);
+
+    static native void queueAdd0(long handle, long id, long time, int priority);
+
+    static native boolean queueRemove0(long handle, long id);
+
+    static native long queueNextTime0(long handle);
+
+    static native int queuePop0(long handle, long upTo, long[] out);
+
+    static native int queueSize0(long handle);
+
     /**
      * Shape of the ancient city cave in one chunk.
      *
