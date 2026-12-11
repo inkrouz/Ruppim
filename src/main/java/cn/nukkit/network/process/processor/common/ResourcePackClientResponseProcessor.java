@@ -56,7 +56,9 @@ public class ResourcePackClientResponseProcessor extends DataPacketProcessor<Res
 
             case ResourcePackClientResponsePacket.STATUS_HAVE_ALL_PACKS -> {
                 ResourcePackStackPacket stack = new ResourcePackStackPacket();
-                stack.mustAccept = true; // Ruppim: server resource packs are always required
+                // Ruppim: server packs stay required (ResourcePacksInfoPacket), but stack.mustAccept = true makes the
+                // client switch off the player's own resource packs, so it follows force-resources-allow-client-packs
+                stack.mustAccept = !server.getSettings().general().forceResourcesAllowClientPacks();
 
                 // Ruppim: the stack must match the packs announced in ResourcePacksInfoPacket
                 // (filtered by client protocol), otherwise old clients (1.21.50) fail to apply packs
