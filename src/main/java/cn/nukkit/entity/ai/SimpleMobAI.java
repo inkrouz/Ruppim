@@ -24,6 +24,7 @@ import cn.nukkit.nbt.tag.CompoundTag;
 import cn.nukkit.network.protocol.EntityEventPacket;
 
 import cn.nukkit.level.Sound;
+import cn.nukkit.level.format.FullChunk;
 import cn.nukkit.nativecore.RuppimNative;
 import cn.nukkit.ruppim.NativeSettings;
 
@@ -845,32 +846,36 @@ public class SimpleMobAI {
         final int ox = mob.getFloorX() - 16;
         final int oy = mob.getFloorY() - 6;
         final int oz = mob.getFloorZ() - 16;
-        byte[] solid = new byte[w * h * d];
-        for (int y = 0; y < h; y++) {
-            for (int z = 0; z < d; z++) {
-                for (int x = 0; x < w; x++) {
-                    int wx = ox + x;
-                    int wz = oz + z;
-                    int wy = oy + y;
-                    int index = (y * d + z) * w + x;
-                    if (!mob.level.isChunkLoaded(wx >> 4, wz >> 4)) {
-                        solid[index] = 1;
-                        continue;
-                    }
-                    Block block = mob.level.getBlock(wx, wy, wz);
-                    if (block instanceof BlockLava || block.getId() == Block.FIRE || block.getId() == Block.CACTUS) {
-                        solid[index] = 2; // cannot be entered and is not a floor
-                    } else if (block.isSolid()) {
-                        solid[index] = 1;
-                    }
-                }
+        // Chunks are taken on the main thread (cheap), the blocks are read from them by FastBlocks, without a Block
+        // object per cell. With mob-ai.async-snapshot the reading itself also runs on the worker thread.
+        final Level level = mob.level;
+        final int minY = level.getMinBlockY();
+        final int maxY = level.getMaxBlockY();
+        final int chunkX = ox >> 4;
+        final int chunkZ = oz >> 4;
+        final int chunksW = ((ox + w - 1) >> 4) - chunkX + 1;
+        final int chunksD = ((oz + d - 1) >> 4) - chunkZ + 1;
+        final FullChunk[] grid = new FullChunk[chunksW * chunksD];
+        for (int cz = 0; cz < chunksD; cz++) {
+            for (int cx = 0; cx < chunksW; cx++) {
+                grid[cz * chunksW + cx] = level.getChunkIfLoaded(chunkX + cx, chunkZ + cz);
             }
+        }
+        final byte[] ready = SETTINGS.pathAsyncSnapshot ? null
+                : FastBlocks.snapshot(grid, chunkX, chunkZ, chunksW, ox, oy, oz, w, h, d, minY, maxY);
+        if (!SETTINGS.pathAsyncSnapshot && ready == null) {
+            return;
         }
         final int gx = Math.max(0, Math.min(w - 1, NukkitMath.floorDouble(target.x) - ox));
         final int gy = Math.max(1, Math.min(h - 2, NukkitMath.floorDouble(target.y) - oy));
         final int gz = Math.max(0, Math.min(d - 1, NukkitMath.floorDouble(target.z) - oz));
         final int height = Math.max(1, Math.min(3, (int) Math.ceil(mob.getHeight())));
         pending = PATHS.submit(() -> {
+            byte[] solid = ready != null ? ready
+                    : FastBlocks.snapshot(grid, chunkX, chunkZ, chunksW, ox, oy, oz, w, h, d, minY, maxY);
+            if (solid == null) {
+                return null;
+            }
             int[] out = new int[3 * 48];
             int count = RuppimNative.findPath(solid, w, h, d, 16, 6, 16, gx, gy, gz, height, out);
             return count <= 0 ? null : new PathResult(Arrays.copyOf(out, count * 3), ox, oy, oz);
@@ -1139,17 +1144,31 @@ public class SimpleMobAI {
     }
 
     private boolean canSee(Entity entity) {
+        Level level = mob.level;
         double fromY = mob.y + mob.getEyeHeight();
         double dx = entity.x - mob.x;
         double dy = entity.y + entity.getEyeHeight() - fromY;
         double dz = entity.z - mob.z;
         int steps = (int) Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz));
+        int minY = level.getMinBlockY();
+        int maxY = level.getMaxBlockY();
+        FullChunk chunk = null;
+        int chunkX = Integer.MIN_VALUE;
+        int chunkZ = Integer.MIN_VALUE;
         for (int i = 1; i < steps; i++) {
             double t = (double) i / steps;
             int x = NukkitMath.floorDouble(mob.x + dx * t);
             int y = NukkitMath.floorDouble(fromY + dy * t);
             int z = NukkitMath.floorDouble(mob.z + dz * t);
-            if (!mob.level.isChunkLoaded(x >> 4, z >> 4) || mob.level.getBlock(x, y, z).isSolid()) {
+            if (chunk == null || (x >> 4) != chunkX || (z >> 4) != chunkZ) {
+                chunkX = x >> 4;
+                chunkZ = z >> 4;
+                chunk = level.getChunkIfLoaded(chunkX, chunkZ);
+                if (chunk == null) {
+                    return false; // not loaded
+                }
+            }
+            if (y >= minY && y <= maxY && (FastBlocks.at(chunk, x, y, z) & FastBlocks.SOLID) != 0) {
                 return false;
             }
         }
