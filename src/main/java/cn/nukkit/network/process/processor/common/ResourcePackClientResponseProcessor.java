@@ -58,8 +58,13 @@ public class ResourcePackClientResponseProcessor extends DataPacketProcessor<Res
                 ResourcePackStackPacket stack = new ResourcePackStackPacket();
                 stack.mustAccept = true; // Ruppim: server resource packs are always required
 
-                stack.resourcePackStack =
-                        server.getResourcePackManager().getResourceStack();
+                // Ruppim: the stack must match the packs announced in ResourcePacksInfoPacket
+                // (filtered by client protocol), otherwise old clients (1.21.50) fail to apply packs
+                final int clientProtocol = p.protocol;
+                stack.resourcePackStack = java.util.Arrays.stream(
+                                server.getResourcePackManager().getResourceStack())
+                        .filter(pack -> pack.getPackProtocol() <= clientProtocol)
+                        .toArray(ResourcePack[]::new);
 
                 stack.experiments.addAll(handle.getExperiments());
 
