@@ -55,6 +55,9 @@ public final class NativeSettings {
               path-interval-ticks: 20
               # предел узлов A* на один путь. Больше - умнее обход препятствий, но тяжелее
               path-max-nodes: 4000
+              # true - карта блоков для пути читается прямо из чанков в потоке расчёта (главный поток не нагружается).
+              # false - читается в главном потоке (быстрым способом). Включать, только если в логе ошибки снимка
+              async-snapshot: true
 
             # Выпавшие предметы
             items:
@@ -89,6 +92,7 @@ public final class NativeSettings {
     public final int pathSnapshotsPerTick;
     public final int pathInterval;
     public final int pathMaxNodes;
+    public final boolean pathAsyncSnapshot;
 
     public final boolean batchMerge;
     public final int batchMergeInterval;
@@ -111,6 +115,7 @@ public final class NativeSettings {
         this.pathSnapshotsPerTick = (int) clamp(c.getInt("mob-ai.path-snapshots-per-tick", 2), 1, 32);
         this.pathInterval = (int) clamp(c.getInt("mob-ai.path-interval-ticks", 20), 5, 200);
         this.pathMaxNodes = (int) clamp(c.getInt("mob-ai.path-max-nodes", 4000), 100, 100000);
+        this.pathAsyncSnapshot = c.getBoolean("mob-ai.async-snapshot", true);
 
         this.batchMerge = c.getBoolean("items.batch-merge.enabled", true);
         this.batchMergeInterval = (int) clamp(c.getInt("items.batch-merge.interval-ticks", 40), 10, 1200);
