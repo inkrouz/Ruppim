@@ -204,7 +204,6 @@ public class SimpleMobAI {
     private Entity avoidFrom;
     private int avoidUntil;
     private Player tempter;
-    private Player lookAt;
     private int nextBurn;
 
     // reaction, memory, obstacles
