@@ -1,6 +1,7 @@
 // Ruppim native core: heavy calculations that run off the Java heap.
 //  - cavern(): shape of the ancient city cave (ceiling, sculk, lava, walls) for one chunk
 //  - findPath(): A* on a block snapshot for mob AI
+//  - tick queue: ordered scheduler of block updates (redstone, pistons, water...) sorted by (tick, priority, id)
 // The Java side (RuppimNative) has an identical fallback, so the server also runs without this library.
 #include <jni.h>
 #include <cstdint>
@@ -10,6 +11,10 @@
 #include <algorithm>
 #include <atomic>
 #include "ruppim_items.hpp"
+#include <set>
+#include <unordered_map>
+#include <mutex>
+#include <limits>
 
 namespace {
 
@@ -47,6 +52,24 @@ double noise(int64_t seed, int x, int z, int cell) {
 
 // A* node budget, set from c++.yml (mob-ai.path-max-nodes)
 std::atomic<int> g_maxExpanded{4000};
+
+// Ordered queue of scheduled block updates. Order is (time, priority, id): same tick -> lower priority value first,
+// then the order in which the updates were scheduled. This keeps redstone contraptions deterministic.
+struct TickQueue {
+    struct Key {
+        int64_t time;
+        int32_t priority;
+        int64_t id;
+        bool operator<(const Key& o) const {
+            if (time != o.time) return time < o.time;
+            if (priority != o.priority) return priority < o.priority;
+            return id < o.id;
+        }
+    };
+    std::mutex lock;
+    std::set<Key> ordered;
+    std::unordered_map<int64_t, Key> byId;
+};
 
 } // namespace
 
@@ -244,6 +267,73 @@ JNIEXPORT jint JNICALL Java_cn_nukkit_nativecore_RuppimNative_mergeItems0(
     env->SetIntArrayRegion(toArr, 0, moves, to.data());
     env->SetIntArrayRegion(amountArr, 0, moves, amount.data());
     return moves;
+}
+
+// ---------------------------------------------------------------- tick queue
+
+JNIEXPORT jlong JNICALL Java_cn_nukkit_nativecore_RuppimNative_queueCreate0(JNIEnv*, jclass) {
+    return (jlong) new TickQueue();
+}
+
+JNIEXPORT void JNICALL Java_cn_nukkit_nativecore_RuppimNative_queueDestroy0(JNIEnv*, jclass, jlong handle) {
+    delete (TickQueue*) handle;
+}
+
+JNIEXPORT void JNICALL Java_cn_nukkit_nativecore_RuppimNative_queueAdd0(
+        JNIEnv*, jclass, jlong handle, jlong id, jlong time, jint priority) {
+    TickQueue* q = (TickQueue*) handle;
+    std::lock_guard<std::mutex> guard(q->lock);
+    auto found = q->byId.find(id);
+    if (found != q->byId.end()) {
+        q->ordered.erase(found->second);
+        q->byId.erase(found);
+    }
+    TickQueue::Key key{time, priority, id};
+    q->ordered.insert(key);
+    q->byId[id] = key;
+}
+
+JNIEXPORT jboolean JNICALL Java_cn_nukkit_nativecore_RuppimNative_queueRemove0(JNIEnv*, jclass, jlong handle, jlong id) {
+    TickQueue* q = (TickQueue*) handle;
+    std::lock_guard<std::mutex> guard(q->lock);
+    auto found = q->byId.find(id);
+    if (found == q->byId.end()) return JNI_FALSE;
+    q->ordered.erase(found->second);
+    q->byId.erase(found);
+    return JNI_TRUE;
+}
+
+// Time of the first entry, or Long.MAX_VALUE when the queue is empty
+JNIEXPORT jlong JNICALL Java_cn_nukkit_nativecore_RuppimNative_queueNextTime0(JNIEnv*, jclass, jlong handle) {
+    TickQueue* q = (TickQueue*) handle;
+    std::lock_guard<std::mutex> guard(q->lock);
+    if (q->ordered.empty()) return std::numeric_limits<jlong>::max();
+    return q->ordered.begin()->time;
+}
+
+// Removes up to out.length entries with time <= upTo (in order) and writes their ids to out. Returns how many.
+JNIEXPORT jint JNICALL Java_cn_nukkit_nativecore_RuppimNative_queuePop0(
+        JNIEnv* env, jclass, jlong handle, jlong upTo, jlongArray outArr) {
+    TickQueue* q = (TickQueue*) handle;
+    jint max = env->GetArrayLength(outArr);
+    std::vector<jlong> ids;
+    {
+        std::lock_guard<std::mutex> guard(q->lock);
+        while (!q->ordered.empty() && (jint) ids.size() < max && q->ordered.begin()->time <= upTo) {
+            auto first = q->ordered.begin();
+            ids.push_back(first->id);
+            q->byId.erase(first->id);
+            q->ordered.erase(first);
+        }
+    }
+    if (!ids.empty()) env->SetLongArrayRegion(outArr, 0, (jsize) ids.size(), ids.data());
+    return (jint) ids.size();
+}
+
+JNIEXPORT jint JNICALL Java_cn_nukkit_nativecore_RuppimNative_queueSize0(JNIEnv*, jclass, jlong handle) {
+    TickQueue* q = (TickQueue*) handle;
+    std::lock_guard<std::mutex> guard(q->lock);
+    return (jint) q->ordered.size();
 }
 
 } // extern "C"
