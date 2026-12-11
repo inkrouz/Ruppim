@@ -140,7 +140,7 @@ public class RuntimeItemMapping {
             this.registerItem(identifier, runtimeId, legacyId, damage, hasDamage);
         }
 
-        if (protocolId >= ProtocolInfo.v1_21_60 && PotionVariants.enabled()) {
+        if (protocolId >= ProtocolInfo.v1_21_50 && PotionVariants.enabled()) {
             this.registerPotionVariants(Math.max(maxRuntimeId + 1, 30000));
         }
 
@@ -395,7 +395,13 @@ public class RuntimeItemMapping {
                 }
                 size++;
             }
-            paletteBuffer.putUnsignedVarInt(size);
+            // Ruppim: mixed potions are not in itemPaletteEntries, 1.21.50 needs them in the StartGame palette
+            paletteBuffer.putUnsignedVarInt(size + this.mixVariants.size());
+            for (PotionVariant variant : this.mixVariants) {
+                paletteBuffer.putString(variant.getIdentifier());
+                paletteBuffer.putLShort(variant.getRuntimeId());
+                paletteBuffer.putBoolean(true);
+            }
             for (RuntimeEntry entry : this.itemPaletteEntries) {
                 if (entry.isCustomItem()) {
                     if (Server.getInstance().getSettings().features().enableExperimentMode()) {
@@ -406,7 +412,8 @@ public class RuntimeItemMapping {
                 } else {
                     paletteBuffer.putString(entry.getIdentifier());
                     paletteBuffer.putLShort(entry.getRuntimeId());
-                    paletteBuffer.putBoolean(false); // Component item
+                    // Ruppim: potion variants are data-driven items (stack 64)
+                    paletteBuffer.putBoolean(entry.getIdentifier().startsWith(PotionVariants.PREFIX)); // Component item
                 }
             }
             this.itemPalette = paletteBuffer.getBuffer();

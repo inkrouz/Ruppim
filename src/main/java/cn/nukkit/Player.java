@@ -3084,6 +3084,17 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
                     }
                     itemComponentPacket.setEntries(entries);
                 }
+                // Ruppim: stackable potions for 1.21.50
+                if (this.protocol >= ProtocolInfo.v1_21_50 && POTION_MODE.equals("variants")) {
+                    List<ItemComponentPacket.ItemDefinition> potions = new ArrayList<>(itemComponentPacket.getEntries());
+                    for (cn.nukkit.item.RuntimeItemMapping.PotionVariant variant : RuntimeItems.getMapping(this.protocol).getPotionVariants()) {
+                        potions.add(potionVariantDefinition(variant));
+                    }
+                    for (cn.nukkit.item.RuntimeItemMapping.PotionVariant variant : RuntimeItems.getMapping(this.protocol).getMixVariants()) {
+                        potions.add(potionVariantDefinition(variant));
+                    }
+                    itemComponentPacket.setEntries(potions);
+                }
             }
             this.dataPacket(itemComponentPacket);
             this.dataPacket(BiomeDefinitionListPacket.getCachedPacket(this.protocol));
@@ -6015,6 +6026,11 @@ public class Player extends EntityHuman implements CommandSender, InventoryHolde
     protected List<ExperimentData> getExperiments() {
         List<ExperimentData> experiments = new ObjectArrayList<>();
         //TODO Multiversion 当新版本删除部分实验性玩法时，这里也需要加上判断
+        // Ruppim: 1.21.50 needs data driven items for stackable potions even with experiment mode off
+        if (!this.server.getSettings().features().enableExperimentMode() && protocol >= ProtocolInfo.v1_21_50
+                && protocol < ProtocolInfo.v1_21_60 && POTION_MODE.equals("variants")) {
+            experiments.add(new ExperimentData("data_driven_items", true));
+        }
         if (this.server.getSettings().features().enableExperimentMode()) {
             experiments.add(new ExperimentData("data_driven_items", true));
             experiments.add(new ExperimentData("experimental_custom_ui", true));
